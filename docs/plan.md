@@ -1,0 +1,288 @@
+# Scit Scat — Implementation Plan
+
+This plan turns `docs/rules.md` and `docs/initial-goals.md` into a phased build. Each phase ends with something runnable and testable, and later phases build on earlier ones without rework.
+
+---
+
+## 1. Guiding principles
+
+1. **Rules engine first, as pure code.** All game logic lives in one shared TypeScript package with no I/O. It is deterministic (the shuffle takes a seeded RNG) and heavily unit-tested. The server and UI never re-implement rules.
+2. **The server is authoritative.** Clients send _intents_ ("draw from discard", "discard card X", "knock"). The server validates them against the engine and broadcasts the result. Clients never see another player's cards or the order of the deck.
+3. **Each player gets a redacted view.** The server sends each player only what they are allowed to see: their own hand, the top discard, counts of opponents' cards, chips, pot, whose turn it is, knock status, and the public action log.
+4. **Playable early, hardened later.** A rough multiplayer game works on a dev machine by Phase 3. Real auth, persistence, and production security come in later phases.
+5. **Secure by default anyway.** Inputs are validated at every boundary, secrets never go in the repo, and cookies are httpOnly from day one, even before production.
+
+---
+
+## 2. Tech stack
+
+| Concern     | Choice                                                                                                                                         | Notes                                                                                          |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Language    | TypeScript everywhere                                                                                                                          | `strict` mode                                                                                  |
+| Repo layout | pnpm workspaces monorepo                                                                                                                       | `packages/engine`, `packages/protocol`, `apps/server`, `apps/web`                              |
+| Backend     | Node.js (LTS) + **Fastify**                                                                                                                    | Fast, good TypeScript support, first-class plugins for cookies, rate limits, and helmet        |
+| Realtime    | **Socket.IO** (on the Fastify server)                                                                                                          | Rooms map naturally to tables; built-in reconnection; auth via the session cookie on handshake |
+| Database    | **Postgres**                                                                                                                                   |                                                                                                |
+| DB access   | **Drizzle ORM** + drizzle-kit migrations                                                                                                       | Typed SQL, lightweight, explicit migrations                                                    |
+| Validation  | **Zod**                                                                                                                                        | Shared schemas for every socket message and HTTP body                                          |
+| Auth        | Google OpenID Connect (server-side auth-code flow with PKCE) via `openid-client` or `arctic`                                                   | Server-managed sessions in Postgres, httpOnly + Secure + SameSite=Lax cookie                   |
+| Frontend    | **React** + **Vite**                                                                                                                           | Mobile-first responsive CSS; React Router; TanStack Query for HTTP data; socket for game state |
+| Testing     | Vitest (unit), fast-check (property tests for engine), Testcontainers or docker-compose Postgres (integration), Playwright (multi-browser e2e) |                                                                                                |
+| Local dev   | docker-compose for Postgres                                                                                                                    |                                                                                                |
+| CI          | GitHub Actions: lint, typecheck, test, build                                                                                                   |                                                                                                |
+| Deploy      | Single container (server also serves the built React app) + managed Postgres. Candidates: Fly.io, Render, or Railway. Decided in Phase 7.      | One origin means simpler CORS and cookies                                                      |
+
+### Proposed repository layout
+
+```
+scit-scat/
+  apps/
+    server/        Fastify + Socket.IO, auth, DB, table/game services
+    web/           React + Vite client
+  packages/
+    engine/        Pure rules engine (cards, scoring, state machine, redaction)
+    protocol/      Zod schemas + TS types for client<->server messages
+  docs/
+  docker-compose.yml
+  .github/workflows/ci.yml
+```
+
+---
+
+## 3. Core design
+
+### 3.1 Game engine (`packages/engine`)
+
+- **Types:** `Card { suit, rank }`, `PlayerState { id, seat, hand, chips, onGrace, status: active|eliminated|resigned|kicked }`, `RoundState`, `GameState`.
+- **Scoring:** `scoreHand(cards)` returns the max over suits of the sum of card values in that suit (Ace = 11, J/Q/K = 10, others face value). 31 is Scit Scat.
+- **State machine phases:**
+  - `awaitingDeal`: the dealer must start the round
+  - `turn.awaitingDraw`: the current player draws from discard or stock, or knocks
+  - `turn.awaitingDiscard`: the current player holds 4 cards and must discard 1
+  - `roundOver`: hands revealed, losers charged, eliminations applied
+  - `gameOver`: one player remains, or the game was cancelled
+- **API:** `apply(state, action, rng) → { state, events }`. Actions: `deal`, `drawDiscard`, `drawStock`, `discard(card)`, `knock`, `resign(player)`, `kick(player)`, `cancel`. Events form the public log ("Bob took the top discard", "Bob discarded 7♥", "Carol knocked", "Dave: SCIT SCAT!").
+- **Redaction:** `viewFor(state, playerId)` returns only what that player may see. `publicView(state)` is used for spectators and eliminated players.
+- **Rules to encode explicitly (each gets tests):**
+  - When play starts, the seating order is shuffled. This randomizes both the play order and the first dealer.
+  - Deal one card at a time, clockwise, starting left of the dealer, until each player has 3. Then flip 1 card to start the discard pile.
+  - Play starts left of the dealer. The dealer rotates clockwise each round, skipping eliminated players.
+  - Only one knock per round. After a knock, each other active player gets exactly one more turn, and the round ends when play returns to the knocker.
+  - Scit Scat (31) is checked **immediately after the deal** and **after every draw-and-discard turn, including during the final lap after a knock**. If it hits, the round ends immediately, every other player pays a chip, and other players on Grace are eliminated. If a Scit Scat player eliminates every other player this way, they win.
+  - Multiple dealt Scit Scats: if more than one player is dealt 31, those players tie. None of them pays, and every other player pays.
+  - Knocking is allowed on any turn, including a player's first.
+  - The lowest score loses at round end, and all players tied for lowest lose. A player with chips pays 1 chip to the pot. A player at 0 chips goes on Grace. A Grace player who loses is eliminated.
+  - All-eliminated case: if every remaining player would be eliminated, the round is a do-over and no one is eliminated.
+  - Everyone dealt 31: if every remaining player is dealt Scit Scat, the round doesn't count and is redealt by the same dealer.
+  - The game ends when one player remains. That player wins the pot.
+  - Leave, resign, or kick: before play starts, the player is simply removed from the lobby. During play, their chips go to the pot and their cards go to the bottom of the discard pile; if they were mid-turn holding 4 cards, all 4 go. If it was their turn, the turn advances. If they were the knocker, the round ends when play would have reached their seat. If they were the dealer, the next round's dealer is the next active player. If only one player remains, that player wins.
+  - Deck exhaustion: when the stock is empty, the discard pile except its top card is shuffled into a new face-down stock.
+  - Cancel: the game ends immediately with no winner, and the pot is discarded.
+  - Deal timeout: if the dealer hasn't pressed Deal within 30 seconds, the server deals automatically. The server owns this timer; the engine just receives a normal `deal` action.
+
+### 3.2 Server (`apps/server`)
+
+- **HTTP routes:** `/auth/google`, `/auth/google/callback`, `/auth/logout`, `/api/me`, `/api/tables` (admin), `/api/admin/users` (owner only), `/healthz`.
+- **Socket events:** client to server: `table:join`, `table:leave`, `table:start`, `table:cancel`, `round:deal`, `game:drawDiscard`, `game:drawStock`, `game:discard`, `game:knock`, `game:resign`, `admin:kick`. Server to client: `table:lobby`, `game:view`, `game:event`, `error`. Every payload is Zod-validated. Every game action carries the client's last-seen `stateVersion`, and the server rejects stale actions so double-taps don't cause problems.
+- **Concurrency:** one in-memory `TableActor` per active table serializes its actions. After each applied action, it persists the new state snapshot and appends the events to Postgres, then broadcasts per-player views.
+- **Recovery:** on startup, active tables are reloaded from their latest snapshot.
+- **Scale assumption:** a single server instance is plenty for this use case. Horizontal scaling (with a Redis adapter and table affinity) is explicitly out of scope unless needed.
+
+### 3.3 Data model (initial)
+
+```
+users          id, google_sub (unique), email (unique), display_name, avatar_url,
+               role ('player' | 'admin'), created_at, last_login_at
+sessions       id (random 256-bit), user_id, created_at, expires_at, user_agent
+tables         id, name (citext, unique among non-finished tables), created_by,
+               status ('lobby' | 'in_progress' | 'finished' | 'cancelled'),
+               created_at, started_at, ended_at
+table_players  table_id, user_id, seat, joined_at, left_at, final_status
+games          id, table_id, state_version, state (jsonb snapshot), winner_user_id,
+               pot, created_at, updated_at
+game_events    game_id, seq, type, payload (jsonb, public info only), created_at
+```
+
+- The **owner** (you) is not stored as a role or hardcoded. It comes from an `OWNER_EMAIL` env var set at deploy time and is checked against the verified Google email. The owner implicitly has admin rights too.
+- Hidden information (hands, deck order) is stored only in the `games.state` snapshot, which is never sent to clients raw.
+
+### 3.4 Roles and permissions
+
+| Capability                                                                                              | Player | Admin | Owner |
+| ------------------------------------------------------------------------------------------------------- | ------ | ----- | ----- |
+| Log in, join a table by name, play, leave or resign at any time                                         | ✓      | ✓     | ✓     |
+| Create a table (one active table at a time; the creator is seated automatically) and see who has joined |        | ✓     | ✓     |
+| Start, cancel, or kick on tables they created                                                           |        | ✓     | ✓     |
+| View the user list and promote/demote admins                                                            |        |       | ✓     |
+
+---
+
+## 4. Phased plan
+
+Each phase lists its **goal**, **scope**, and **exit criteria**. Don't start the next phase until the exit criteria are met.
+
+### Phase 0: Project foundation
+
+**Goal:** an empty but well-wired repo.
+
+- Run `git init` and set up the pnpm workspace with `engine`, `protocol`, `server`, and `web` packages.
+- Add shared tsconfig, ESLint and Prettier, Vitest, and the root scripts `dev`, `build`, `test`, `lint`, and `typecheck`.
+- Add docker-compose with Postgres, plus `.env.example`. Add `.env` to `.gitignore`.
+- Add a Fastify "hello" server with `/healthz` and a Vite React app that calls it through the dev proxy.
+- Add a GitHub Actions CI workflow running lint, typecheck, test, and build.
+
+**Exit criteria:** `pnpm dev` runs both apps locally, `pnpm test` passes, and CI is green.
+
+### Phase 1: Rules engine
+
+**Goal:** a complete, heavily tested implementation of `docs/rules.md` with no networking.
+
+- Cards, deck, and a seeded shuffle; `scoreHand`.
+- The full state machine (§3.1), including knock, Scit Scat, Grace, elimination, the do-over, resign and kick, and dealer rotation.
+- `viewFor` redaction.
+- Tests:
+  - Scenario tests for every rule bullet and edge case.
+  - Property tests: a 52-card deck is always conserved across hand, stock, and discard. Hand size is 3 between turns. Chips plus pot stay constant. A game always terminates under random legal play.
+- A tiny CLI simulator (`pnpm --filter engine sim`) that plays random bots to completion, useful for fuzzing and for eyeballing logs.
+
+**Exit criteria:** 100% of rule bullets are covered by named tests, 10k simulated games finish without invariant violations, and every decision in §6 is encoded and tested.
+
+### Phase 2: Realtime server with in-memory tables (dev identity)
+
+**Goal:** multiple clients can play a full game against the server.
+
+- `packages/protocol`: Zod schemas and types for all socket messages.
+- Socket.IO server with a `TableActor` per table. The actions are create table, join by name, start, deal, draw, discard, knock, resign, kick, and cancel.
+- **Temporary dev login:** a "pick a display name" cookie, enabled only when `NODE_ENV=development`. There is no DB yet; everything is in memory.
+- Per-player view broadcasting, public event log, and stale-version rejection.
+- Integration tests that drive 2–8 socket clients through full games.
+
+**Exit criteria:** an automated test plays 8 clients through a full game to a winner over real sockets, and no client ever receives another player's hand (asserted in the tests).
+
+### Phase 3: Playable game UI (mobile-first)
+
+**Goal:** humans can play end-to-end in browsers on a phone and on a desktop.
+
+- **Screens:** Login (dev), Join Table (type a name), Create Table (no role gating yet), Lobby (players joined, Start button for the creator, Leave button for everyone), Game, Round Results, Game Over.
+- **Game screen:**
+  - Your hand, the discard top, and the stock.
+  - When it's your turn, three big buttons: **Take discard / Take unplayed / Knock**. After drawing, tap one of your 4 cards to discard it.
+  - Seats show each player's name, chips or a Grace badge, the dealer marker, and the current-turn highlight.
+  - A clear "**X knocked**" banner, a pot display, and an action feed ("Bob took top unplayed, discarded 9♣").
+- **Round results:** every hand and score in seat order, the losers highlighted, and chip changes. The next dealer (the next active player clockwise from the previous dealer) gets a **Deal** button; everyone else sees "Waiting for X to deal". A visible 30-second countdown runs, and the server deals automatically when it reaches zero.
+- **Scit Scat:** a full-screen announcement to everyone, showing the winning hand.
+- Accessibility basics: tap targets of at least 44px, colour plus a symbol for suits, and readable at 360px width.
+- Playwright e2e test with 3 browser contexts playing a round.
+
+**Exit criteria:** 3–4 people on the same network can play a full game on their phones. **This is the first "fun" milestone; play-test it and adjust the UX before moving on.**
+
+### Phase 4: Google auth, users, roles, persistence
+
+**Goal:** real identity and durable data.
+
+- Drizzle schema and migrations for §3.3.
+- Google OIDC login: verify `email_verified`, create or update the user, and store a server-side session in a secure cookie. Remove the dev login (keep it only behind a dev-only flag for e2e tests).
+- Authenticate the socket handshake from the session cookie and check the `Origin` header.
+- Role enforcement for table creation and admin actions, and owner detection via `OWNER_EMAIL`.
+- **Owner admin page:** user list (name, email, role, last login) with promote and demote controls.
+- Persist tables, players, game snapshots, and events. Reload active games on server restart.
+
+**Exit criteria:** you can log in with Google, promote a second account to admin, and that admin creates a table that a plain player joins. Restarting the server mid-game resumes the game where it left off.
+
+### Phase 5: Table management and game lifecycle polish
+
+**Goal:** all the admin and player flows from `initial-goals.md` work robustly.
+
+- **Admin "My Table" panel:** an admin has at most one active table, so this is a single panel rather than a list. It shows the table's status and joined players, with Start, Cancel, and Kick controls. The creator is seated automatically when the table is created. These controls stay available for the whole game, even after the admin is eliminated or resigns. Creating a new table is blocked while the admin's current table is still active. There is no "Play again" button: to play again, the admin creates a new table, and can reuse the name once the old table has finished or been cancelled. The data model still allows several tables per admin, so this restriction can be lifted later.
+- Joining is blocked once play starts, with a clear error. Table names are unique, case-insensitive, among active tables. The table size limit is 2–8 players, and starting requires at least 2.
+- A user can be seated at only one active table at a time. Trying to join a second table gives a clear error.
+- Leave or resign at any time (with a confirmation dialog) and kick, following the engine rules. The aim is to remove the player cleanly with as little disruption to play as possible, like someone stepping away from a real table for an emergency.
+- **Reconnection:** refreshing or briefly losing network drops you back into your seat with the current view.
+- **Idle or disconnected player:** there is no turn timer. Every seat shows a connected/disconnected indicator. When the current player is disconnected, everyone sees "Waiting for X (disconnected)", and the admin can kick them if needed.
+- Players who are eliminated or resigned stay on as spectators with the public view.
+- **Dealer absent:** handled by the 30-second auto-deal.
+- Rate limits on joins and actions. Friendly error states (table not found, table full, game already started).
+
+**Exit criteria:** a Playwright suite covers create, join, start, play, kick, resign, reconnect, cancel, and win.
+
+### Phase 6: Production hardening
+
+**Goal:** ready for the public internet.
+
+- **Security review:**
+  - `@fastify/helmet` with a strict CSP; HTTPS only, with HSTS.
+  - Secure, httpOnly, SameSite=Lax cookies. Sessions expire and rotate on login.
+  - CSRF protection on state-changing HTTP routes (SameSite plus Origin check). Socket origin allow-list.
+  - Zod validation on every input; per-user and per-IP rate limiting.
+  - No hidden state in logs or client payloads; an audit test asserts that views never leak cards.
+  - Dependency audit (`pnpm audit`, Dependabot) and secrets only in environment variables.
+- **Observability:** structured logs (pino), error tracking (e.g. Sentry), and health and readiness endpoints.
+- **Data:** automated Postgres backups, and a migration step in the deploy pipeline.
+- A basic load sanity check: about 20 concurrent tables of 8 players.
+
+**Exit criteria:** the security checklist is completed and reviewed, and a staging environment runs the full e2e suite green.
+
+### Phase 7: Deployment
+
+**Goal:** live on a public URL.
+
+- Choose a host. The recommendation is **Fly.io or Render**: single-container deploys, WebSocket support, managed Postgres, and automatic TLS.
+- Multi-stage Dockerfile running as a non-root user. The server serves the built web app as static files.
+- Environments: `staging` and `prod`, with separate Google OAuth clients and databases.
+- **CD:** merging to `main` deploys to staging; a tagged release deploys to prod. Migrations run before the app starts.
+- Custom domain with TLS. Configure the Google OAuth consent screen and redirect URIs.
+- Runbook: deploying, rolling back, restoring from a backup, and rotating secrets.
+
+**Exit criteria:** you and some friends play a full game on the production URL from your phones.
+
+### Phase 8+: Future ideas (not committed)
+
+- Turn timers and auto-play or auto-skip for idle players (deliberately left out for now; see decision 21)
+- Sounds, animations, and haptics; table chat or emoji reactions
+- Game history and per-player stats
+- Short join code per table (planned, per decision 11), and optionally invite links or QR codes
+- Bot players (the engine simulator makes this cheap)
+- Installable PWA
+
+---
+
+## 5. Testing strategy summary
+
+| Layer             | Tooling                                              | What it proves                                         |
+| ----------------- | ---------------------------------------------------- | ------------------------------------------------------ |
+| Engine            | Vitest scenarios + fast-check properties + simulator | The rules are correct and invariants hold              |
+| Protocol / server | Vitest + real Socket.IO clients + Postgres in Docker | Authorization, redaction, concurrency, persistence     |
+| UI                | Component tests for key widgets                      | Rendering of hands, turn controls, results             |
+| End-to-end        | Playwright with multiple browser contexts            | Real multiplayer flows on mobile and desktop viewports |
+
+---
+
+## 6. Resolved decisions
+
+These were open questions in the first draft. They are now settled and are reflected in §3 and §4.
+
+| #   | Topic                                      | Decision                                                                                                                                                        |
+| --- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Stock runs out                             | Shuffle the discard pile, except its top card, into a new face-down stock.                                                                                      |
+| 2   | Dealt a 31                                 | Check for Scit Scat immediately after the deal. If several players are dealt 31, they tie: none of them pays, and everyone else pays.                           |
+| 3   | Scit Scat after a knock                    | Still applies, and the round ends immediately.                                                                                                                  |
+| 4   | Scit Scat when the others are all on Grace | The Scit Scat player eliminates everyone else and wins.                                                                                                         |
+| 5   | Knock timing                               | Allowed on any turn, including a player's first.                                                                                                                |
+| 6   | Who deals                                  | Dealing is the dealer's only special action. For each new round, the next active player clockwise from the previous dealer becomes dealer and presses **Deal**. |
+| 7   | Cancel mid-game                            | The game ends immediately with no winner.                                                                                                                       |
+| 8   | Admins playing                             | Admins normally play at the table they created. An admin may have only one active table at a time.                                                              |
+| 9   | Concurrent tables                          | Each user can be in only one game at a time.                                                                                                                    |
+| 10  | Minimum players                            | 2 players are needed to start a game.                                                                                                                           |
+| 11  | Table names                                | Joining by name is fine for now. A short join code will be added later (see Phase 8+).                                                                          |
+| 12  | Unfinished "Let's make" line               | Not relevant; it is being removed from `initial-goals.md`.                                                                                                      |
+| 13  | Absent dealer                              | Automatic deal after a 30-second timeout.                                                                                                                       |
+| 14  | Everyone dealt 31                          | The round doesn't count and is redealt by the same dealer.                                                                                                      |
+| 15  | Creator seating                            | The table creator is seated automatically. An admin may have only one active table at a time.                                                                   |
+| 16  | Admin out of the game                      | The admin keeps watching and can cancel or kick for the whole game.                                                                                             |
+| 17  | After a game ends                          | There is no "Play again" button. Players create a new table, and can reuse the name.                                                                            |
+| 18  | Leaving                                    | Players can leave at any time. Before play starts they are just removed; during play, leaving works like resigning, causing as little disruption as possible.   |
+| 19  | Seating order                              | Seats are shuffled when play starts, which randomizes the play order and the first dealer.                                                                      |
+| 20  | Kicked or resigning mid-turn               | All of the player's cards (4, if they had drawn) go to the bottom of the discard pile, and play moves to the next player.                                       |
+| 21  | Idle or disconnected player on their turn  | No turn timer. The table shows "Waiting for X (disconnected)", and the admin can kick them.                                                                     |
+
+There are no open questions. Any new ones that come up during implementation will be added here.

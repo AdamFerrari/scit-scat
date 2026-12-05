@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light dark;
+  --felt: #14532d;
+  --felt-dark: #0b2e19;
+  --ink: #f8fafc;
+  --ok: #86efac;
+  --error: #fca5a5;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(circle at top, var(--felt), var(--felt-dark));
+  color: var(--ink);
+}
+
+.shell {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem 1.5rem;
+  text-align: center;
+}
+
+h1 {
+  font-size: clamp(2rem, 8vw, 3rem);
+  margin: 1rem 0 0;
+}
+
+.tagline {
+  opacity: 0.8;
+  margin-top: 0.25rem;
+}
+
+.card {
+  margin-top: 2rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.card h2 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.error {
+  color: var(--error);
+}
