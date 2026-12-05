@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Node types cover structuredClone, crypto and the simulator CLI. The engine core must stay
+    // free of Node-only APIs; ESLint enforces this (no `node:` imports outside src/sim/cli.ts).
+    "types": ["node"]
+  },
   "include": ["src"]
 }

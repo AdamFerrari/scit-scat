@@ -1,6 +1,18 @@
-// Pure Scit Scat rules engine. Implemented in Phase 1 (see docs/plan.md §3.1).
-// Nothing in this package may perform I/O.
+// Pure Scit Scat rules engine (see docs/plan.md §3.1). Nothing in this package performs I/O,
+// apart from the simulator CLI in src/sim/cli.ts, which is not exported.
 
-export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 8;
-export const STARTING_CHIPS = 3;
+export * from './cards.ts';
+export * from './rng.ts';
+export * from './types.ts';
+export { apply, createGame, dealWithDeck, nextActiveSeat, type NewPlayer } from './game.ts';
+export * from './views.ts';
+export { checkInvariants } from './invariants.ts';
+export { describeEvent } from './describe.ts';
+export { type Bot, greedyBot, randomBot } from './bots.ts';
+export {
+  InvariantViolation,
+  simulateGame,
+  type SimulationOptions,
+  type SimulationResult,
+  type Strategy,
+} from './sim/simulate.ts';

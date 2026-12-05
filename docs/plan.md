@@ -53,15 +53,14 @@ scit-scat/
 
 ### 3.1 Game engine (`packages/engine`)
 
-- **Types:** `Card { suit, rank }`, `PlayerState { id, seat, hand, chips, onGrace, status: active|eliminated|resigned|kicked }`, `RoundState`, `GameState`.
+- **Types:** `Card { rank, suit }`, `PlayerState { id, name, chips, status: active|eliminated|resigned|kicked, hand }` (seat = index in `players`; on Grace = active with 0 chips), `RoundState`, `GameState`, `RoundResult`.
 - **Scoring:** `scoreHand(cards)` returns the max over suits of the sum of card values in that suit (Ace = 11, J/Q/K = 10, others face value). 31 is Scit Scat.
 - **State machine phases:**
-  - `awaitingDeal`: the dealer must start the round
-  - `turn.awaitingDraw`: the current player draws from discard or stock, or knocks
-  - `turn.awaitingDiscard`: the current player holds 4 cards and must discard 1
-  - `roundOver`: hands revealed, losers charged, eliminations applied
+  - `awaitingDeal`: the dealer must start the round. After a round, `lastRound` holds the revealed hands, losers, payments and eliminations until the next deal, so there is no separate "round over" phase.
+  - `awaitingDraw`: the current player draws from discard or stock, or knocks
+  - `awaitingDiscard`: the current player holds 4 cards and must discard 1
   - `gameOver`: one player remains, or the game was cancelled
-- **API:** `apply(state, action, rng) → { state, events }`. Actions: `deal`, `drawDiscard`, `drawStock`, `discard(card)`, `knock`, `resign(player)`, `kick(player)`, `cancel`. Events form the public log ("Bob took the top discard", "Bob discarded 7♥", "Carol knocked", "Dave: SCIT SCAT!").
+- **API:** `apply(state, action, rng) → { state, events }`. Pure: the input state is never changed, and illegal actions return a typed error instead. Actions: `deal`, `drawDiscard`, `drawStock`, `discard(card)`, `knock`, `removePlayer(player, 'resigned' | 'kicked')`, `cancel`. Every event is public. Events form the public log ("Bob took the top discard", "Bob discarded 7♥", "Carol knocked", "Dave: SCIT SCAT!").
 - **Redaction:** `viewFor(state, playerId)` returns only what that player may see. `publicView(state)` is used for spectators and eliminated players.
 - **Rules to encode explicitly (each gets tests):**
   - When play starts, the seating order is shuffled. This randomizes both the play order and the first dealer.
@@ -72,10 +71,10 @@ scit-scat/
   - Multiple dealt Scit Scats: if more than one player is dealt 31, those players tie. None of them pays, and every other player pays.
   - Knocking is allowed on any turn, including a player's first.
   - The lowest score loses at round end, and all players tied for lowest lose. A player with chips pays 1 chip to the pot. A player at 0 chips goes on Grace. A Grace player who loses is eliminated.
-  - All-eliminated case: if every remaining player would be eliminated, the round is a do-over and no one is eliminated.
-  - Everyone dealt 31: if every remaining player is dealt Scit Scat, the round doesn't count and is redealt by the same dealer.
+  - All-eliminated case: if every remaining player would be eliminated, the round is a do-over and no one is eliminated. The deal still passes to the next player (decision 22).
+  - Everyone dealt 31: if every remaining player is dealt Scit Scat, the round doesn't count, and the deal passes to the next player.
   - The game ends when one player remains. That player wins the pot.
-  - Leave, resign, or kick: before play starts, the player is simply removed from the lobby. During play, their chips go to the pot and their cards go to the bottom of the discard pile; if they were mid-turn holding 4 cards, all 4 go. If it was their turn, the turn advances. If they were the knocker, the round ends when play would have reached their seat. If they were the dealer, the next round's dealer is the next active player. If only one player remains, that player wins.
+  - Leave, resign, or kick: before play starts, the player is simply removed from the lobby (handled by the server, since the engine only exists once play starts). During play, their chips go to the pot and their cards go to the bottom of the discard pile; if they were mid-turn holding 4 cards, all 4 go. If it was their turn, the turn advances. If they were the knocker, the round ends when play would have reached their seat. If they were the dealer, the next round's dealer is the next active player. If only one player remains, that player wins.
   - Deck exhaustion: when the stock is empty, the discard pile except its top card is shuffled into a new face-down stock.
   - Cancel: the game ends immediately with no winner, and the pot is discarded.
   - Deal timeout: if the dealer hasn't pressed Deal within 30 seconds, the server deals automatically. The server owns this timer; the engine just receives a normal `deal` action.
@@ -276,7 +275,7 @@ These were open questions in the first draft. They are now settled and are refle
 | 11  | Table names                                | Joining by name is fine for now. A short join code will be added later (see Phase 8+).                                                                          |
 | 12  | Unfinished "Let's make" line               | Not relevant; it is being removed from `initial-goals.md`.                                                                                                      |
 | 13  | Absent dealer                              | Automatic deal after a 30-second timeout.                                                                                                                       |
-| 14  | Everyone dealt 31                          | The round doesn't count and is redealt by the same dealer.                                                                                                      |
+| 14  | Everyone dealt 31                          | The round doesn't count, and the deal passes to the next player (updated; originally the same dealer redealt).                                                  |
 | 15  | Creator seating                            | The table creator is seated automatically. An admin may have only one active table at a time.                                                                   |
 | 16  | Admin out of the game                      | The admin keeps watching and can cancel or kick for the whole game.                                                                                             |
 | 17  | After a game ends                          | There is no "Play again" button. Players create a new table, and can reuse the name.                                                                            |
@@ -284,5 +283,6 @@ These were open questions in the first draft. They are now settled and are refle
 | 19  | Seating order                              | Seats are shuffled when play starts, which randomizes the play order and the first dealer.                                                                      |
 | 20  | Kicked or resigning mid-turn               | All of the player's cards (4, if they had drawn) go to the bottom of the discard pile, and play moves to the next player.                                       |
 | 21  | Idle or disconnected player on their turn  | No turn timer. The table shows "Waiting for X (disconnected)", and the admin can kick them.                                                                     |
+| 22  | Dealer after a Grace-tie do-over           | The deal passes to the next player as usual.                                                                                                                    |
 
 There are no open questions. Any new ones that come up during implementation will be added here.

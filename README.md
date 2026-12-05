@@ -44,13 +44,14 @@ pnpm dev
 
 ## Scripts
 
-| Command          | What it does                                            |
-| ---------------- | ------------------------------------------------------- |
-| `pnpm dev`       | Run the server (watch mode) and the Vite dev server     |
-| `pnpm test`      | Run all Vitest tests (`pnpm test:watch` for watch mode) |
-| `pnpm lint`      | ESLint across the repo                                  |
-| `pnpm typecheck` | `tsc --noEmit` in every package                         |
-| `pnpm build`     | Production build (currently the web app)                |
-| `pnpm format`    | Format with Prettier (`format:check` to verify)         |
+| Command                               | What it does                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                            | Run the server (watch mode) and the Vite dev server                                                           |
+| `pnpm test`                           | Run all Vitest tests (`pnpm test:watch` for watch mode)                                                       |
+| `pnpm lint`                           | ESLint across the repo                                                                                        |
+| `pnpm typecheck`                      | `tsc --noEmit` in every package                                                                               |
+| `pnpm build`                          | Production build (currently the web app)                                                                      |
+| `pnpm format`                         | Format with Prettier (`format:check` to verify)                                                               |
+| `pnpm --filter @scit-scat/engine sim` | Play bot games and check the engine's invariants (`--help`-style options in `packages/engine/src/sim/cli.ts`) |
 
 CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, test and build on every push to `main` and on every pull request.

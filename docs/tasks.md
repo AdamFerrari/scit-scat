@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phase 0 is done. Phase 1 (rules engine) is next.
+**Status:** Phases 0 and 1 are done. Phase 2 (realtime server) is next.
 
 ---
 
@@ -57,63 +57,62 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Cards and scoring
 
-- [ ] `Card`, `Suit`, `Rank` types; build a 52-card deck
-- [ ] Seeded, injectable RNG and a Fisher–Yates shuffle
-- [ ] `cardValue` (Ace 11, J/Q/K 10, others face value) and `scoreHand` (best single suit)
-- [ ] `isScitScat` (score of 31)
+- [x] `Card`, `Suit`, `Rank` types; build a 52-card deck
+- [x] Seeded, injectable RNG and a Fisher–Yates shuffle
+- [x] `cardValue` (Ace 11, J/Q/K 10, others face value) and `scoreHand` (best single suit)
+- [x] `isScitScat` (score of 31)
 
 ### State and setup
 
-- [ ] `GameState`, `PlayerState`, `RoundState` types and the phases (`awaitingDeal`, `awaitingDraw`, `awaitingDiscard`, `roundOver`, `gameOver`)
-- [ ] `createGame`: 2–8 players, 3 chips each, seats shuffled to randomize play order and the first dealer (decision 19)
-- [ ] `apply(state, action, rng) → { state, events }`, which rejects illegal actions with typed errors
+- [x] `GameState`, `PlayerState`, `RoundState` types and the phases (`awaitingDeal`, `awaitingDraw`, `awaitingDiscard`, `roundOver`, `gameOver`)
+- [x] `createGame`: 2–8 players, 3 chips each, seats shuffled to randomize play order and the first dealer (decision 19)
+- [x] `apply(state, action, rng) → { state, events }`, which rejects illegal actions with typed errors
 
 ### Round flow
 
-- [ ] Deal: one card at a time clockwise from the dealer's left until each player has 3, then flip the first discard
-- [ ] Check for Scit Scat right after the deal (decision 2)
-- [ ] Several players dealt 31: they tie, and everyone else pays (decision 2)
-- [ ] Everyone dealt 31: the round is redealt by the same dealer (decision 14)
-- [ ] Draw from the discard pile or the stock, then discard any of the 4 cards (including the one just drawn)
-- [ ] Empty stock: shuffle the discard pile, except its top card, into a new stock (decision 1)
-- [ ] Knock: allowed on any turn (decision 5), only once per round; every other player then gets one more turn
-- [ ] Check for Scit Scat after every draw-and-discard turn, including the last lap after a knock (decision 3)
-- [ ] Turn order skips eliminated players and players who left
+- [x] Deal: one card at a time clockwise from the dealer's left until each player has 3, then flip the first discard
+- [x] Check for Scit Scat right after the deal (decision 2)
+- [x] Several players dealt 31: they tie, and everyone else pays (decision 2)
+- [x] Everyone dealt 31: the round is a do-over and the deal passes on (decision 14)
+- [x] Draw from the discard pile or the stock, then discard any of the 4 cards (including the one just drawn)
+- [x] Empty stock: shuffle the discard pile, except its top card, into a new stock (decision 1)
+- [x] Knock: allowed on any turn (decision 5), only once per round; every other player then gets one more turn
+- [x] Check for Scit Scat after every draw-and-discard turn, including the last lap after a knock (decision 3)
+- [x] Turn order skips eliminated players and players who left
 
 ### Round end and scoring
 
-- [ ] Reveal all hands; every player tied for the lowest score loses
-- [ ] Losers with chips pay 1 chip to the pot; a player at 0 chips goes on Grace; a Grace player who loses is eliminated
-- [ ] Scit Scat: every other player pays, and other players on Grace are eliminated (decision 4)
-- [ ] Do-over when every remaining player would be eliminated
-- [ ] Next dealer: the next active player clockwise from the previous dealer (decision 6)
-- [ ] Game over when one player remains; the winner takes the pot
+- [x] Reveal all hands; every player tied for the lowest score loses
+- [x] Losers with chips pay 1 chip to the pot; a player at 0 chips goes on Grace; a Grace player who loses is eliminated
+- [x] Scit Scat: every other player pays, and other players on Grace are eliminated (decision 4)
+- [x] Do-over when every remaining player would be eliminated
+- [x] Next dealer: the next active player clockwise from the previous dealer (decision 6)
+- [x] Game over when one player remains; the winner takes the pot
 
 ### Leaving, kicking, and cancelling
 
-- [ ] Before play starts, the player is simply removed (decision 18)
-- [ ] During play, the player's chips go to the pot and all their cards (4 if they had drawn) go to the bottom of the discard pile (decision 20)
-- [ ] If it was their turn, play moves on; if they were the knocker, the round ends when play reaches their seat; if they were the next dealer, the following active player deals
-- [ ] If only one player is left, that player wins
-- [ ] Cancel: the game ends immediately with no winner (decision 7)
+- [x] During play, the player's chips go to the pot and all their cards (4 if they had drawn) go to the bottom of the discard pile (decision 20)
+- [x] If it was their turn, play moves on; if they were the knocker, the round ends when play reaches their seat; if they were the next dealer, the following active player deals
+- [x] If only one player is left, that player wins
+- [x] Cancel: the game ends immediately with no winner (decision 7)
 
 ### Views and events
 
-- [ ] Public event log (draw source, discarded card, knock, Scit Scat, round results, eliminations)
-- [ ] `viewFor(state, playerId)`: your own hand plus public information only
-- [ ] `publicView(state)` for spectators
+- [x] Public event log (draw source, discarded card, knock, Scit Scat, round results, eliminations)
+- [x] `viewFor(state, playerId)`: your own hand plus public information only
+- [x] `publicView(state)` for spectators
 
 ### Tests and simulator
 
-- [ ] A named scenario test for every rule in `rules.md` and every decision in §6
-- [ ] fast-check property tests: all 52 cards always accounted for; 3 cards in hand between turns; chips plus pot constant; games always end
-- [ ] Redaction tests: no view ever contains another player's hand or the stock order
-- [ ] CLI simulator (`pnpm --filter @scit-scat/engine sim`) that plays random bots to completion
+- [x] A named scenario test for every rule in `rules.md` and every decision in §6
+- [x] fast-check property tests: all 52 cards always accounted for; 3 cards in hand between turns; chips plus pot constant; games always end
+- [x] Redaction tests: no view ever contains another player's hand or the stock order
+- [x] CLI simulator (`pnpm --filter @scit-scat/engine sim`) that plays random bots to completion
 
 ### Exit criteria
 
-- [ ] Every rule and every decision is covered by a named test
-- [ ] 10,000 simulated games finish without breaking any invariant
+- [x] Every rule and every decision is covered by a named test
+- [x] 10,000 simulated games finish without breaking any invariant
 
 ---
 
@@ -136,6 +135,7 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 - [ ] Reject actions with a stale `stateVersion`
 - [ ] 30-second auto-deal timer (decision 13)
 - [ ] One active table per user (decision 9) and per admin (decision 15)
+- [ ] Leaving the lobby before play starts simply removes the player (decision 18)
 
 ### Tests
 
