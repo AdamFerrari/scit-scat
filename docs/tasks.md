@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0 and 1 are done. Phase 2 (realtime server) is next.
+**Status:** Phases 0–2 are done. Phase 3 (playable game UI) is next.
 
 ---
 
@@ -120,32 +120,33 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Protocol
 
-- [ ] Zod schemas for every client-to-server message (`table:*`, `round:deal`, `game:*`, `admin:kick`)
-- [ ] Zod schemas for every server-to-client message (`table:lobby`, `game:view`, `game:event`, `error`)
-- [ ] `stateVersion` on every game action
+- [x] Zod schemas for every client-to-server request (`table:create`, `table:join`, `table:leave`, `table:start`, `table:cancel`, `table:kick`, `game:resign`, `game:action`), answered through acknowledgements
+- [x] Typed server-to-client messages: a per-user `table:state` and public `game:events`
+- [x] Game version on every move (`game:action`)
 
 ### Server
 
-- [ ] Socket.IO attached to Fastify
-- [ ] Dev-only login (pick a display name, stored in a cookie), enabled only when `NODE_ENV=development`
-- [ ] In-memory table registry; table names unique and case-insensitive
-- [ ] `TableActor` that handles one action at a time and calls the engine
-- [ ] Actions wired up: create, join by name, leave, start, deal, draw, discard, knock, resign, kick, cancel
-- [ ] Send each player their own view, and broadcast the public events
-- [ ] Reject actions with a stale `stateVersion`
-- [ ] 30-second auto-deal timer (decision 13)
-- [ ] One active table per user (decision 9) and per admin (decision 15)
-- [ ] Leaving the lobby before play starts simply removes the player (decision 18)
+- [x] Socket.IO attached to Fastify, with a same-origin check on the handshake
+- [x] Dev-only login (pick a display name, stored in a signed, httpOnly cookie); never available in production
+- [x] In-memory table registry; table names unique and case-insensitive among active tables
+- [x] One action at a time per table (all table logic is synchronous; a per-table queue is needed once persistence is async in Phase 4)
+- [x] Actions wired up: create, join by name, leave, start, deal, draw, discard, knock, resign, kick, cancel
+- [x] Send each player their own view, and broadcast the public events
+- [x] Reject moves made against an old game version
+- [x] 30-second auto-deal timer (decision 13)
+- [x] One active table per user (decision 9) and per admin (decision 15)
+- [x] Leaving the lobby before play starts simply removes the player (decision 18); if the creator leaves, the table is cancelled
+- [x] Connected/disconnected status for each member; reconnecting restores your seat and view
 
 ### Tests
 
-- [ ] Integration tests that drive 2–8 real socket clients through full games
-- [ ] Tests that no client ever receives another player's hand
+- [x] Integration tests that drive 2–8 real socket clients through full games
+- [x] Tests that no client ever receives another player's hand
 
 ### Exit criteria
 
-- [ ] 8 clients play a full game to a winner over real sockets in an automated test
-- [ ] Hand privacy is asserted throughout
+- [x] 8 clients play a full game to a winner over real sockets in an automated test
+- [x] Hand privacy is asserted throughout
 
 ---
 

@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The engine is imported as source and uses structuredClone and crypto.
+    "types": ["node"]
+  },
   "include": ["src"]
 }

@@ -82,8 +82,8 @@ scit-scat/
 ### 3.2 Server (`apps/server`)
 
 - **HTTP routes:** `/auth/google`, `/auth/google/callback`, `/auth/logout`, `/api/me`, `/api/tables` (admin), `/api/admin/users` (owner only), `/healthz`.
-- **Socket events:** client to server: `table:join`, `table:leave`, `table:start`, `table:cancel`, `round:deal`, `game:drawDiscard`, `game:drawStock`, `game:discard`, `game:knock`, `game:resign`, `admin:kick`. Server to client: `table:lobby`, `game:view`, `game:event`, `error`. Every payload is Zod-validated. Every game action carries the client's last-seen `stateVersion`, and the server rejects stale actions so double-taps don't cause problems.
-- **Concurrency:** one in-memory `TableActor` per active table serializes its actions. After each applied action, it persists the new state snapshot and appends the events to Postgres, then broadcasts per-player views.
+- **Socket events** (types in `packages/protocol`): client-to-server requests are `table:create`, `table:join`, `table:leave`, `table:start`, `table:cancel`, `table:kick`, `game:resign` and `game:action` (deal, draw from discard or stock, discard, knock). Each is Zod-validated and answered through a Socket.IO acknowledgement, `{ ok: true }` or `{ ok: false, error: { code, message } }`. The server pushes `table:state` (that user's own view of their table, or `null` when they're not at one) and `game:events` (public events for the action feed). Every move carries the game version the client last saw, and the server rejects stale moves so double-taps don't cause problems.
+- **Concurrency:** all table logic lives in `TableService` and is synchronous, so each request runs to completion before the next. Once persistence makes this async (Phase 4), a per-table queue goes in front of it. After each applied action the server persists the new state snapshot and events (Phase 4), then sends each member their own view.
 - **Recovery:** on startup, active tables are reloaded from their latest snapshot.
 - **Scale assumption:** a single server instance is plenty for this use case. Horizontal scaling (with a Redis adapter and table affinity) is explicitly out of scope unless needed.
 
