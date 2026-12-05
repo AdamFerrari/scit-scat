@@ -1,40 +1,89 @@
 import { useEffect, useState } from 'react';
-import { HealthResponse } from '@scit-scat/protocol';
-
-type Status =
-  { kind: 'loading' } | { kind: 'ok'; health: HealthResponse } | { kind: 'error'; message: string };
+import { devLogout, fetchMe, type Me } from './api.ts';
+import { Game } from './components/Game.tsx';
+import { Home } from './components/Home.tsx';
+import { Lobby } from './components/Lobby.tsx';
+import { Login } from './components/Login.tsx';
+import { GameConnection } from './store/connection.ts';
+import { ConnectionContext, MeContext, useConnection, useSnapshot } from './store/context.tsx';
 
 export function App() {
-  const [status, setStatus] = useState<Status>({ kind: 'loading' });
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('/healthz', { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        setStatus({ kind: 'ok', health: HealthResponse.parse(await res.json()) });
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
-      });
-    return () => controller.abort();
+    fetchMe()
+      .then(setMe)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, []);
 
+  if (error) return <Splash text={`Can't reach the server: ${error}`} />;
+  if (me === undefined) return <Splash text="Loading…" />;
+  if (me === null) return <Login onLoggedIn={setMe} />;
   return (
-    <main className="shell">
-      <h1>
-        Scit Scat <span aria-hidden="true">♠♥♦♣</span>
-      </h1>
-      <p className="tagline">Get to 31. Don't be lowest.</p>
-      <section className="card" aria-live="polite">
-        <h2>Server status</h2>
-        {status.kind === 'loading' && <p>Checking…</p>}
-        {status.kind === 'ok' && (
-          <p className="ok">Connected · up {Math.round(status.health.uptimeSeconds)}s</p>
-        )}
-        {status.kind === 'error' && <p className="error">Can't reach server: {status.message}</p>}
-      </section>
+    <Session
+      me={me}
+      onLogout={() => {
+        void devLogout().then(() => setMe(null));
+      }}
+    />
+  );
+}
+
+/** Logged in: hold one socket connection for as long as the user is signed in. */
+function Session({ me, onLogout }: { me: Me; onLogout: () => void }) {
+  const [connection] = useState(() => new GameConnection());
+  useEffect(() => {
+    connection.open();
+    return () => connection.close();
+  }, [connection]);
+  return (
+    <MeContext.Provider value={me}>
+      <ConnectionContext.Provider value={connection}>
+        <Screens onLogout={onLogout} />
+      </ConnectionContext.Provider>
+    </MeContext.Provider>
+  );
+}
+
+function Screens({ onLogout }: { onLogout: () => void }) {
+  const connection = useConnection();
+  const { status, table, error } = useSnapshot();
+
+  useEffect(() => {
+    if (status === 'loggedOut') onLogout();
+  }, [status, onLogout]);
+
+  let screen;
+  if (table === undefined) screen = <Splash text="Connecting…" />;
+  else if (table === null) screen = <Home onLogout={onLogout} />;
+  else if (table.status === 'lobby') screen = <Lobby table={table} />;
+  else screen = <Game table={table} />;
+
+  return (
+    <>
+      {status === 'reconnecting' && (
+        <p className="banner banner--warning" role="status">
+          Connection lost. Reconnecting…
+        </p>
+      )}
+      {error && (
+        <p className="banner banner--error" role="alert">
+          {error}{' '}
+          <button type="button" className="link" onClick={connection.clearError}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {screen}
+    </>
+  );
+}
+
+function Splash({ text }: { text: string }) {
+  return (
+    <main className="screen screen--centered">
+      <p>{text}</p>
     </main>
   );
 }

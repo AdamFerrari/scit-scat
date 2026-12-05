@@ -101,6 +101,7 @@ export class TableService {
       })),
       game: table.game ? viewFor(table.game, userId) : null,
       autoDealAt: table.autoDeal?.at ?? null,
+      serverNow: Date.now(),
     };
   }
 

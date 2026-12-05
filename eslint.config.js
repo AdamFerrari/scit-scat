@@ -31,7 +31,7 @@ export default tseslint.config(
   },
   {
     // Tests may assert that a value exists with `!`; a wrong assumption simply fails the test.
-    files: ['**/*.test.{ts,tsx}', '**/src/test/**/*.ts'],
+    files: ['**/*.test.{ts,tsx}', '**/src/test/**/*.ts', 'apps/web/e2e/**/*.ts'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {

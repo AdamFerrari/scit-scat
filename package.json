@@ -8,9 +8,11 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @scit-scat/server --filter @scit-scat/web dev",
+    "dev:lan": "pnpm --parallel --filter @scit-scat/server --filter @scit-scat/web dev:lan",
     "build": "pnpm -r --if-present build",
     "test": "vitest run",
     "test:watch": "vitest",
+    "e2e": "pnpm --filter @scit-scat/web e2e",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",

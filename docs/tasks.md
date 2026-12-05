@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–2 are done. Phase 3 (playable game UI) is next.
+**Status:** Phases 0–2 are done. Phase 3 is built and tested; its exit criteria need a real play-test on phones.
 
 ---
 
@@ -154,38 +154,39 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Screens and flow
 
-- [ ] Socket client and game-state store in React
-- [ ] Dev login screen
-- [ ] Join Table screen (type a name)
-- [ ] Create Table screen (no role checks yet)
-- [ ] Lobby: joined players, Start button for the creator, Leave button for everyone
-- [ ] Game Over screen with the winner and the pot
+- [x] Socket client and game-state store in React
+- [x] Dev login screen
+- [x] Join Table screen (type a name)
+- [x] Create Table screen (no role checks yet)
+- [x] Lobby: joined players, Start button for the creator, Leave button for everyone
+- [x] Game Over screen with the winner and the pot
 
 ### Game screen
 
-- [ ] Your hand, the top discard, and the stock
-- [ ] Turn buttons: Take discard / Take unplayed / Knock
-- [ ] After drawing, tap one of your 4 cards to discard it
-- [ ] Seats show name, chips or a Grace badge, the dealer marker, and whose turn it is
-- [ ] "X knocked" banner
-- [ ] Pot display
-- [ ] Action feed ("Bob took top unplayed, discarded 9♣")
-- [ ] Full-screen Scit Scat announcement showing the hand
+- [x] Your hand, the top discard, and the stock
+- [x] Turn buttons: Take discard / Take unplayed / Knock
+- [x] After drawing, tap one of your 4 cards, then confirm, to discard it (two taps, to avoid accidental discards)
+- [x] Seats show name, chips or a Grace badge, the dealer marker, and whose turn it is
+- [x] "X knocked" banner
+- [x] Pot display
+- [x] Action feed ("Bob took top unplayed, discarded 9♣")
+- [x] Full-screen Scit Scat announcement showing the hand
 
 ### Round results
 
-- [ ] Every hand and score in seat order, losers highlighted, chip changes shown
-- [ ] Deal button for the next dealer; "Waiting for X to deal" for everyone else
-- [ ] Visible 30-second auto-deal countdown
+- [x] Every hand and score in seat order, losers highlighted, chip changes shown
+- [x] Deal button for the next dealer; "Waiting for X to deal" for everyone else
+- [x] Visible 30-second auto-deal countdown
 
 ### Quality
 
-- [ ] Tap targets at least 44px; suits shown with both colour and symbol; usable at 360px width
-- [ ] Playwright e2e test: 3 browser contexts play a round
+- [x] Tap targets at least 44px; suits shown with both colour and symbol; usable at 360px width
+- [x] Playwright e2e test: 3 browser contexts play a round, on 412px and 360px-wide phones (also runs in CI)
+- [x] Component and unit tests for the hand, seats, results, cards, feed and countdown
 
 ### Exit criteria
 
-- [ ] 3–4 people play a full game on their phones over the same network
+- [ ] 3–4 people play a full game on their phones over the same network (`pnpm dev:lan`)
 - [ ] Play-test notes collected and UX adjustments made
 
 ---

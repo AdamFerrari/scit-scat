@@ -29,6 +29,8 @@ export interface TableState {
   game: GameView | null;
   /** When the server will deal automatically (epoch ms), while waiting for the dealer. */
   autoDealAt: number | null;
+  /** The server's clock when this state was sent, so clients can correct for clock skew. */
+  serverNow: number;
 }
 
 /** Why you're no longer at a table (sent with a null table state). */
