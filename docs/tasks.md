@@ -1,0 +1,323 @@
+# Scit Scat — Task Breakdown
+
+This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
+
+**Status:** Phase 0 is done. Phase 1 (rules engine) is next.
+
+---
+
+## Phase 0: Project foundation
+
+### Repo and workspace
+
+- [x] `git init` on a `main` branch
+- [x] pnpm workspace with `packages/engine`, `packages/protocol`, `apps/server`, `apps/web`
+- [x] Workspace packages export TypeScript source; the server runs `.ts` directly with Node's type stripping
+- [x] `.gitignore` (including `.env` and editor swap files), `.editorconfig`, `.nvmrc` (Node 24)
+- [x] README with setup instructions, scripts, and the two local Postgres options
+- [x] Initial commit
+
+### Tooling
+
+- [x] Shared `tsconfig.base.json` (strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`)
+- [x] ESLint flat config (typescript-eslint strict, plus React Hooks rules for web)
+- [x] Prettier config, with `format` and `format:check` scripts
+- [x] Vitest config at the root
+- [x] Root scripts: `dev`, `build`, `test`, `lint`, `typecheck`
+
+### Local environment
+
+- [x] `docker-compose.yml` with Postgres 17. Written, but not run locally because Docker isn't installed.
+- [x] `.env.example`
+- [x] Create the `scitscat` role and database in Postgres.app
+
+### Apps
+
+- [x] Fastify server with `/healthz`, Zod-checked environment settings, and a clean shutdown
+- [x] Server tests (`/healthz`, 404, config defaults, rejecting bad config)
+- [x] Shared `HealthResponse` schema in `packages/protocol`, with tests
+- [x] Vite + React app that calls `/healthz` through the dev proxy and checks the response against the schema
+- [x] Vite proxy for `/healthz`, `/api`, `/auth`, and `/socket.io` (WebSocket)
+
+### CI
+
+- [x] GitHub Actions workflow: format check, lint, typecheck, test, build
+- [x] Set your git author name and email (going forward; the initial commit keeps its placeholder address)
+- [x] Create the GitHub repo and push `main`
+
+### Exit criteria
+
+- [x] `pnpm dev` runs both apps locally (checked with the health endpoint, both direct and through the proxy)
+- [x] `pnpm test` passes (7 tests)
+- [x] CI is green on GitHub
+
+---
+
+## Phase 1: Rules engine
+
+### Cards and scoring
+
+- [ ] `Card`, `Suit`, `Rank` types; build a 52-card deck
+- [ ] Seeded, injectable RNG and a Fisher–Yates shuffle
+- [ ] `cardValue` (Ace 11, J/Q/K 10, others face value) and `scoreHand` (best single suit)
+- [ ] `isScitScat` (score of 31)
+
+### State and setup
+
+- [ ] `GameState`, `PlayerState`, `RoundState` types and the phases (`awaitingDeal`, `awaitingDraw`, `awaitingDiscard`, `roundOver`, `gameOver`)
+- [ ] `createGame`: 2–8 players, 3 chips each, seats shuffled to randomize play order and the first dealer (decision 19)
+- [ ] `apply(state, action, rng) → { state, events }`, which rejects illegal actions with typed errors
+
+### Round flow
+
+- [ ] Deal: one card at a time clockwise from the dealer's left until each player has 3, then flip the first discard
+- [ ] Check for Scit Scat right after the deal (decision 2)
+- [ ] Several players dealt 31: they tie, and everyone else pays (decision 2)
+- [ ] Everyone dealt 31: the round is redealt by the same dealer (decision 14)
+- [ ] Draw from the discard pile or the stock, then discard any of the 4 cards (including the one just drawn)
+- [ ] Empty stock: shuffle the discard pile, except its top card, into a new stock (decision 1)
+- [ ] Knock: allowed on any turn (decision 5), only once per round; every other player then gets one more turn
+- [ ] Check for Scit Scat after every draw-and-discard turn, including the last lap after a knock (decision 3)
+- [ ] Turn order skips eliminated players and players who left
+
+### Round end and scoring
+
+- [ ] Reveal all hands; every player tied for the lowest score loses
+- [ ] Losers with chips pay 1 chip to the pot; a player at 0 chips goes on Grace; a Grace player who loses is eliminated
+- [ ] Scit Scat: every other player pays, and other players on Grace are eliminated (decision 4)
+- [ ] Do-over when every remaining player would be eliminated
+- [ ] Next dealer: the next active player clockwise from the previous dealer (decision 6)
+- [ ] Game over when one player remains; the winner takes the pot
+
+### Leaving, kicking, and cancelling
+
+- [ ] Before play starts, the player is simply removed (decision 18)
+- [ ] During play, the player's chips go to the pot and all their cards (4 if they had drawn) go to the bottom of the discard pile (decision 20)
+- [ ] If it was their turn, play moves on; if they were the knocker, the round ends when play reaches their seat; if they were the next dealer, the following active player deals
+- [ ] If only one player is left, that player wins
+- [ ] Cancel: the game ends immediately with no winner (decision 7)
+
+### Views and events
+
+- [ ] Public event log (draw source, discarded card, knock, Scit Scat, round results, eliminations)
+- [ ] `viewFor(state, playerId)`: your own hand plus public information only
+- [ ] `publicView(state)` for spectators
+
+### Tests and simulator
+
+- [ ] A named scenario test for every rule in `rules.md` and every decision in §6
+- [ ] fast-check property tests: all 52 cards always accounted for; 3 cards in hand between turns; chips plus pot constant; games always end
+- [ ] Redaction tests: no view ever contains another player's hand or the stock order
+- [ ] CLI simulator (`pnpm --filter @scit-scat/engine sim`) that plays random bots to completion
+
+### Exit criteria
+
+- [ ] Every rule and every decision is covered by a named test
+- [ ] 10,000 simulated games finish without breaking any invariant
+
+---
+
+## Phase 2: Realtime server with in-memory tables (dev identity)
+
+### Protocol
+
+- [ ] Zod schemas for every client-to-server message (`table:*`, `round:deal`, `game:*`, `admin:kick`)
+- [ ] Zod schemas for every server-to-client message (`table:lobby`, `game:view`, `game:event`, `error`)
+- [ ] `stateVersion` on every game action
+
+### Server
+
+- [ ] Socket.IO attached to Fastify
+- [ ] Dev-only login (pick a display name, stored in a cookie), enabled only when `NODE_ENV=development`
+- [ ] In-memory table registry; table names unique and case-insensitive
+- [ ] `TableActor` that handles one action at a time and calls the engine
+- [ ] Actions wired up: create, join by name, leave, start, deal, draw, discard, knock, resign, kick, cancel
+- [ ] Send each player their own view, and broadcast the public events
+- [ ] Reject actions with a stale `stateVersion`
+- [ ] 30-second auto-deal timer (decision 13)
+- [ ] One active table per user (decision 9) and per admin (decision 15)
+
+### Tests
+
+- [ ] Integration tests that drive 2–8 real socket clients through full games
+- [ ] Tests that no client ever receives another player's hand
+
+### Exit criteria
+
+- [ ] 8 clients play a full game to a winner over real sockets in an automated test
+- [ ] Hand privacy is asserted throughout
+
+---
+
+## Phase 3: Playable game UI (mobile-first)
+
+### Screens and flow
+
+- [ ] Socket client and game-state store in React
+- [ ] Dev login screen
+- [ ] Join Table screen (type a name)
+- [ ] Create Table screen (no role checks yet)
+- [ ] Lobby: joined players, Start button for the creator, Leave button for everyone
+- [ ] Game Over screen with the winner and the pot
+
+### Game screen
+
+- [ ] Your hand, the top discard, and the stock
+- [ ] Turn buttons: Take discard / Take unplayed / Knock
+- [ ] After drawing, tap one of your 4 cards to discard it
+- [ ] Seats show name, chips or a Grace badge, the dealer marker, and whose turn it is
+- [ ] "X knocked" banner
+- [ ] Pot display
+- [ ] Action feed ("Bob took top unplayed, discarded 9♣")
+- [ ] Full-screen Scit Scat announcement showing the hand
+
+### Round results
+
+- [ ] Every hand and score in seat order, losers highlighted, chip changes shown
+- [ ] Deal button for the next dealer; "Waiting for X to deal" for everyone else
+- [ ] Visible 30-second auto-deal countdown
+
+### Quality
+
+- [ ] Tap targets at least 44px; suits shown with both colour and symbol; usable at 360px width
+- [ ] Playwright e2e test: 3 browser contexts play a round
+
+### Exit criteria
+
+- [ ] 3–4 people play a full game on their phones over the same network
+- [ ] Play-test notes collected and UX adjustments made
+
+---
+
+## Phase 4: Google auth, users, roles, persistence
+
+### Database
+
+- [ ] Drizzle setup and connection
+- [ ] Migrations for `users`, `sessions`, `tables`, `table_players`, `games`, `game_events`
+- [ ] Migration script, and test-database setup for integration tests
+
+### Auth
+
+- [ ] Google OAuth client (dev) and the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` settings
+- [ ] Google sign-in (authorization code flow with PKCE); require `email_verified`
+- [ ] Create or update the user on login; server-side session in an httpOnly, Secure, SameSite=Lax cookie
+- [ ] Logout and session expiry
+- [ ] Authenticate the socket handshake from the session cookie and check `Origin`
+- [ ] Restrict the dev login to e2e tests only
+
+### Roles
+
+- [ ] `OWNER_EMAIL` setting; owner detection (the owner also has admin rights)
+- [ ] Enforce roles on table creation and admin actions
+- [ ] Owner admin page: user list (name, email, role, last login) with promote and demote
+
+### Persistence
+
+- [ ] Save tables and their players
+- [ ] Save a game snapshot and append events after every action
+- [ ] Reload active games when the server starts
+
+### Exit criteria
+
+- [ ] Google login works; the owner promotes a second account to admin
+- [ ] That admin creates a table that a plain player joins
+- [ ] Restarting the server mid-game resumes the game where it left off
+
+---
+
+## Phase 5: Table management and game lifecycle polish
+
+### Admin
+
+- [ ] "My Table" panel: status, joined players, Start, Cancel, and Kick
+- [ ] The creator is seated automatically (decision 15)
+- [ ] Block creating a second active table
+- [ ] Admin controls stay available after the admin is eliminated or resigns (decision 16)
+- [ ] Table names can be reused once the old table has finished or been cancelled (decision 17)
+
+### Joining and leaving
+
+- [ ] Block joining once play starts, with a clear error
+- [ ] Enforce 2–8 players; Start needs at least 2
+- [ ] Clear error when a user tries to join a second active table
+- [ ] Leave or resign at any time, with a confirmation dialog (decision 18)
+- [ ] Kick works at any point in the game
+
+### Connection handling
+
+- [ ] Reconnecting after a refresh or a network drop puts you back in your seat
+- [ ] Connected/disconnected indicator on every seat
+- [ ] "Waiting for X (disconnected)" when it's a disconnected player's turn (decision 21)
+- [ ] Eliminated and resigned players stay on as spectators
+
+### Errors and limits
+
+- [ ] Rate limits on joins and game actions
+- [ ] Friendly errors: table not found, table full, game already started
+
+### Exit criteria
+
+- [ ] Playwright suite covers create, join, start, play, kick, resign, reconnect, cancel, and win
+
+---
+
+## Phase 6: Production hardening
+
+### Security
+
+- [ ] `@fastify/helmet` with a strict CSP; HTTPS only, with HSTS
+- [ ] Check cookie settings; sessions expire and rotate on login
+- [ ] CSRF protection on state-changing HTTP routes (SameSite plus Origin check)
+- [ ] Origin allow-list for sockets
+- [ ] Audit that every input is checked with Zod
+- [ ] Rate limits per user and per IP
+- [ ] Audit test: no view or log ever leaks hidden cards
+- [ ] `pnpm audit` in CI and Dependabot turned on
+- [ ] Secrets only in environment variables; confirm none are in the repo
+
+### Observability and data
+
+- [ ] Structured logs (pino), with no secrets or hidden cards
+- [ ] Error tracking (e.g. Sentry)
+- [ ] Separate health and readiness endpoints
+- [ ] Automated Postgres backups
+- [ ] Migration step in the deploy pipeline
+
+### Load
+
+- [ ] Load check: about 20 concurrent tables of 8 players
+
+### Exit criteria
+
+- [ ] Security checklist completed and reviewed
+- [ ] Full e2e suite green in staging
+
+---
+
+## Phase 7: Deployment
+
+- [ ] Choose a host (Fly.io or Render recommended)
+- [ ] Multi-stage Dockerfile running as a non-root user; the server serves the built web app
+- [ ] Staging and production environments, with separate databases and Google OAuth clients
+- [ ] Deploy pipeline: merging to `main` deploys to staging; a tagged release deploys to production; migrations run first
+- [ ] Custom domain and TLS
+- [ ] Google OAuth consent screen and redirect URIs for production
+- [ ] Runbook: deploy, roll back, restore from a backup, rotate secrets
+
+### Exit criteria
+
+- [ ] A full game played with friends on phones at the production URL
+
+---
+
+## Phase 8+: Future ideas (not committed)
+
+- [ ] Short join code per table (decision 11)
+- [ ] Invite links or QR codes
+- [ ] Turn timers and auto-play for idle players
+- [ ] Sounds, animations, haptics
+- [ ] Table chat or emoji reactions
+- [ ] Game history and per-player stats
+- [ ] Bot players
+- [ ] Installable PWA
