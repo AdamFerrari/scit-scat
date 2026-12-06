@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin.
+**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 6 is built and tested; its remaining items need a host (Phase 7) or your review of [security.md](security.md).
 
 ---
 
@@ -272,32 +272,34 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Security
 
-- [ ] `@fastify/helmet` with a strict CSP; HTTPS only, with HSTS
-- [ ] Check cookie settings; sessions expire and rotate on login
-- [ ] CSRF protection on state-changing HTTP routes (SameSite plus Origin check)
-- [ ] Origin allow-list for sockets
-- [ ] Audit that every input is checked with Zod
-- [ ] Rate limits per user and per IP
-- [ ] Audit test: no view or log ever leaks hidden cards
-- [ ] `pnpm audit` in CI and Dependabot turned on
-- [ ] Secrets only in environment variables; confirm none are in the repo
+- [x] The server serves the built web app itself (brought forward from Phase 7, so the CSP could be tested on the real app)
+
+- [x] `@fastify/helmet` with a strict CSP; HTTPS only, with HSTS
+- [x] Check cookie settings; sessions expire and rotate on login (`__Host-` cookie over https; expired sessions pruned; sign-out closes that session's sockets)
+- [x] CSRF protection on state-changing HTTP routes (SameSite plus Origin check)
+- [x] Origin allow-list for sockets
+- [x] Audit that every input is checked with Zod
+- [x] Rate limits per user and per IP
+- [x] Audit test: no view or log ever leaks hidden cards
+- [x] `pnpm audit` in CI and Dependabot turned on
+- [x] Secrets only in environment variables; confirm none are in the repo
 
 ### Observability and data
 
-- [ ] Structured logs (pino), with no secrets or hidden cards
-- [ ] Error tracking (e.g. Sentry)
-- [ ] Separate health and readiness endpoints
-- [ ] Automated Postgres backups
-- [ ] Migration step in the deploy pipeline
+- [x] Structured logs (pino), with no secrets or hidden cards
+- [x] Error tracking: server errors and players' browser errors go to the logs (a hosted service like Sentry can come later)
+- [x] Separate health and readiness endpoints
+- [ ] Automated Postgres backups (Phase 7: the host's managed Postgres)
+- [ ] Migration step in the deploy pipeline (Phase 7)
 
 ### Load
 
-- [ ] Load check: about 20 concurrent tables of 8 players
+- [x] Load check: about 20 concurrent tables of 8 players (`pnpm --filter @scit-scat/server load`; on a laptop, p99 answer 10ms at human pace, 15ms at 290 moves/s)
 
 ### Exit criteria
 
-- [ ] Security checklist completed and reviewed
-- [ ] Full e2e suite green in staging
+- [ ] Security checklist completed and reviewed ([security.md](security.md) is complete; needs your review)
+- [ ] Full e2e suite green in staging (Phase 7; green locally against the production build with `pnpm e2e:built`)
 
 ---
 

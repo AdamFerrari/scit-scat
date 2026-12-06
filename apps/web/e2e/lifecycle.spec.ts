@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   CARD_NAME,
+  expectNoPageErrors,
   findPage,
   fromMenu,
   hand,
@@ -11,6 +12,8 @@ import {
   startGame,
   unique,
 } from './helpers.ts';
+
+test.afterEach(expectNoPageErrors);
 
 // Each test uses its own player names: a user can only be at one active table at a time.
 
@@ -119,4 +122,15 @@ test('the host can cancel the game for everyone', async ({ browser }) => {
   }
   await guest!.getByRole('button', { name: 'Back to start' }).click();
   await expect(guest!.getByRole('heading', { name: 'Join a table' })).toBeVisible();
+});
+
+test('signing out in one tab signs that browser out everywhere', async ({ browser }) => {
+  const first = await newPlayer(browser, unique('Sam'));
+  const second = await first.context().newPage();
+  await second.goto('/');
+  await expect(second.getByRole('heading', { name: 'Join a table' })).toBeVisible();
+
+  await first.getByRole('button', { name: 'Sign out' }).click();
+  await expect(first.getByLabel('Your name')).toBeVisible();
+  await expect(second.getByLabel('Your name')).toBeVisible();
 });

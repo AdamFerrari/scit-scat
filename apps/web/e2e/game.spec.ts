@@ -1,5 +1,16 @@
 import { expect, type Page, test } from '@playwright/test';
-import { CARD_NAME, hand, newPlayer, snap, takeUnplayed } from './helpers.ts';
+import {
+  CARD_NAME,
+  expectNoPageErrors,
+  hand,
+  isYourTurn,
+  newPlayer,
+  snap,
+  takeUnplayed,
+  unique,
+} from './helpers.ts';
+
+test.afterEach(expectNoPageErrors);
 
 const results = (page: Page) => page.getByRole('region', { name: 'Round results' });
 
@@ -10,9 +21,7 @@ async function nextTurn(pages: Page[]): Promise<Page | 'roundOver'> {
     .poll(async () => {
       for (const page of pages) {
         if (await results(page).isVisible()) found = 'roundOver';
-        else if ((await takeUnplayed(page).isVisible()) && (await takeUnplayed(page).isEnabled())) {
-          found = page;
-        }
+        else if (await isYourTurn(page)) found = page;
         if (found) return true;
       }
       return false;
@@ -22,9 +31,7 @@ async function nextTurn(pages: Page[]): Promise<Page | 'roundOver'> {
 }
 
 test('three players on phones create a table, deal, and play a round', async ({ browser }) => {
-  // Unique names per run, since each phone size runs this test against the same database.
-  const suffix = test.info().project.name === 'phone' ? '' : ' S';
-  const names = ['Ann', 'Bob', 'Cy'].map((n) => n + suffix);
+  const names = ['Ann', 'Bob', 'Cy'].map(unique);
   const [host, ...guests] = await Promise.all(names.map((n, i) => newPlayer(browser, n, i === 0)));
   const pages = [host!, ...guests];
   const tableName = `Game ${Date.now()}`;

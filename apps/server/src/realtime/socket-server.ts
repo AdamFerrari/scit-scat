@@ -12,33 +12,23 @@ import {
   KickRequest,
   type ServerToClientEvents,
 } from '@scit-scat/protocol';
-import { SESSION_COOKIE, type SessionRepository } from '../auth/sessions.ts';
+import { hashToken, type SessionRepository } from '../auth/sessions.ts';
 import type { User } from '../auth/user.ts';
 import type { UserRepository } from '../auth/users.ts';
 import type { Config } from '../config.ts';
+import { allowedOrigin, clientIp } from '../http/security.ts';
 import type { TableStore } from '../tables/store.ts';
 import { AppError, type TableChange, TableService } from '../tables/table-service.ts';
 import { RateLimiter } from './rate-limit.ts';
 
 interface SocketData {
   user: User;
+  /** Which session the socket signed in with, so signing out can close it. */
+  sessionHash: string;
 }
 
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, object, SocketData>;
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents, object, SocketData>;
-
-/**
- * Browsers always send Origin on a WebSocket handshake. Accept only our own origin, so another
- * site can't open a socket using the player's cookies. (Non-browser clients send no Origin.)
- */
-function sameOrigin(origin: string | undefined, host: string | undefined): boolean {
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === host;
-  } catch {
-    return false;
-  }
-}
 
 /** Attach Socket.IO to the Fastify server and wire it to the table service. */
 export function attachRealtime(
@@ -46,11 +36,19 @@ export function attachRealtime(
   config: Config,
   deps: { sessions: SessionRepository; users: UserRepository; store: TableStore },
 ): { io: GameServer; tables: TableService } {
+  const connectLimit = new RateLimiter(config.RATE_LIMIT_SOCKETS, 60_000);
   const io: GameServer = new Server(app.server, {
     serveClient: false,
     maxHttpBufferSize: 16 * 1024,
+    // Runs once per new connection. Browsers always send Origin on the handshake: accept only
+    // ours, so another site can't open a socket with the player's cookies. (Non-browser clients
+    // send none, and have no cookies to abuse.) Also limit how fast one IP can connect.
     allowRequest: (req, callback) => {
-      callback(null, sameOrigin(req.headers.origin, req.headers.host));
+      const origin = req.headers.origin;
+      const ok =
+        (origin === undefined || allowedOrigin(config, origin, req.headers.host)) &&
+        connectLimit.take(clientIp(config, req));
+      callback(null, ok);
     },
   });
 
@@ -62,6 +60,7 @@ export function attachRealtime(
   const pruner = setInterval(() => {
     limits.move.prune();
     limits.table.prune();
+    connectLimit.prune();
   }, 60_000);
   pruner.unref();
 
@@ -80,6 +79,16 @@ export function attachRealtime(
 
   /** Send each member their own view of the table, plus the public events. */
   function publish({ table, events, departed }: TableChange): void {
+    // A line per game milestone: ids and counts only, never cards.
+    for (const event of events) {
+      if (event.type === 'gameStarted') {
+        app.log.info({ tableId: table.id, players: event.seatOrder.length }, 'game started');
+      } else if (event.type === 'gameOver') {
+        app.log.info({ tableId: table.id, winnerId: event.winnerId }, 'game won');
+      } else if (event.type === 'gameCancelled') {
+        app.log.info({ tableId: table.id }, 'game cancelled');
+      }
+    }
     const version = table.game?.version ?? 0;
     for (const member of table.members.values()) {
       const state = tables.stateFor(table, member.id);
@@ -93,14 +102,25 @@ export function attachRealtime(
     }
   }
 
+  // Signing out (or signing in again) ends the session: close the sockets that used it.
+  deps.sessions.onDestroyed((tokenHash) => {
+    for (const mine of sockets.values()) {
+      for (const socket of mine) {
+        if (socket.data.sessionHash === tokenHash) socket.disconnect(true);
+      }
+    }
+  });
+
   // Authenticate the handshake from the session cookie.
   io.use((socket, next) => {
     const cookies = app.parseCookie(socket.request.headers.cookie ?? '');
+    const token = cookies[deps.sessions.cookieName];
     deps.sessions
-      .lookup(cookies[SESSION_COOKIE])
+      .lookup(token)
       .then((user) => {
-        if (!user) return next(new Error('NOT_LOGGED_IN'));
+        if (!user || !token) return next(new Error('NOT_LOGGED_IN'));
         socket.data.user = user;
+        socket.data.sessionHash = hashToken(token);
         next();
       })
       .catch((error: unknown) => {

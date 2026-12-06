@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../config.ts';
+import { loginRateLimit } from '../http/security.ts';
 import type { GoogleProfile } from './users.ts';
 
 // Google sign-in: the OAuth 2.0 authorization-code flow with PKCE (RFC 7636) and OpenID Connect.
@@ -57,15 +58,13 @@ export function verifyIdToken(idToken: string, config: Config, nonce: string): G
 export function registerGoogleLogin(
   app: FastifyInstance,
   config: Config,
-  signIn: (
-    profile: GoogleProfile,
-    request: { headers: Record<string, unknown> },
-  ) => Promise<string>,
-  setSessionCookie: (reply: import('fastify').FastifyReply, token: string) => void,
+  signIn: (profile: GoogleProfile, request: FastifyRequest) => Promise<string>,
+  setSessionCookie: (reply: FastifyReply, token: string) => void,
 ): void {
+  const limited = { config: loginRateLimit(config) };
   const redirectUri = new URL('/auth/google/callback', config.PUBLIC_URL).toString();
 
-  app.get('/auth/google', async (_request, reply) => {
+  app.get('/auth/google', limited, async (_request, reply) => {
     const handshake = { state: random(), verifier: random(), nonce: random() };
     reply.setCookie(HANDSHAKE_COOKIE, JSON.stringify(handshake), {
       path: '/auth/google',
@@ -90,7 +89,7 @@ export function registerGoogleLogin(
     return reply.redirect(url.toString());
   });
 
-  app.get('/auth/google/callback', async (request, reply) => {
+  app.get('/auth/google/callback', limited, async (request, reply) => {
     const failed = (reason: string) => {
       request.log.warn({ reason }, 'Google sign-in failed');
       return reply.redirect('/?login_error=google');

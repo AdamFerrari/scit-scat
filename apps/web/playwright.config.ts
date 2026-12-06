@@ -1,8 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// End-to-end tests run the real server and the Vite dev server on their own ports.
+// End-to-end tests run the real server against the test database. By default the web app comes
+// from the Vite dev server (with its proxy). With E2E_BUILT=1 the server serves the production
+// build itself, as in production: one origin, the real security headers and CSP.
+const BUILT = process.env.E2E_BUILT === '1';
 const SERVER_PORT = 3100;
 const WEB_PORT = 5180;
+const BASE_URL = BUILT ? `http://localhost:${SERVER_PORT}` : `http://localhost:${WEB_PORT}`;
 const DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://scitscat:scitscat@localhost:5432/scitscat_test';
 
@@ -13,7 +17,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: `http://localhost:${WEB_PORT}`,
+    baseURL: BASE_URL,
     trace: 'retain-on-failure',
   },
   projects: [
@@ -32,17 +36,26 @@ export default defineConfig({
         PORT: String(SERVER_PORT),
         DATABASE_URL,
         DEV_LOGIN: 'true',
-        PUBLIC_URL: `http://localhost:${WEB_PORT}`,
+        PUBLIC_URL: BASE_URL,
         AUTO_DEAL_MS: '600000',
+        // Every test browser signs in from 127.0.0.1.
+        RATE_LIMIT_LOGIN: '1000',
+        RATE_LIMIT_SOCKETS: '1000',
+        RATE_LIMIT_HTTP: '10000',
+        ...(BUILT ? { WEB_DIST: new URL('./dist', import.meta.url).pathname } : {}),
       },
       url: `http://127.0.0.1:${SERVER_PORT}/healthz`,
       reuseExistingServer: false,
     },
-    {
-      command: `pnpm exec vite --port ${WEB_PORT} --strictPort`,
-      env: { API_URL: `http://127.0.0.1:${SERVER_PORT}` },
-      url: `http://localhost:${WEB_PORT}`,
-      reuseExistingServer: false,
-    },
+    ...(BUILT
+      ? []
+      : [
+          {
+            command: `pnpm exec vite --port ${WEB_PORT} --strictPort`,
+            env: { API_URL: `http://127.0.0.1:${SERVER_PORT}` },
+            url: `http://localhost:${WEB_PORT}`,
+            reuseExistingServer: false,
+          },
+        ]),
   ],
 });

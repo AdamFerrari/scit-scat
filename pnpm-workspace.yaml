@@ -3,3 +3,7 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: true
+overrides:
+  # engine.io-client pins an older ws with a DoS advisory (GHSA-37g9-w4hg-h9qr).
+  # Drop this once socket.io-client ships with ws >= 8.23.
+  ws: ^8.23.0

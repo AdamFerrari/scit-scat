@@ -11,10 +11,14 @@
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate-cli.ts",
     "db:generate": "drizzle-kit generate",
     "db:reset-dev": "node --env-file-if-exists=../../.env src/db/reset-dev-cli.ts",
-    "db:reset-test": "node src/test/reset-cli.ts"
+    "db:reset-test": "node src/test/reset-cli.ts",
+    "load": "node src/load/load-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/static": "^11.0.0",
     "@scit-scat/engine": "workspace:*",
     "@scit-scat/protocol": "workspace:*",
     "drizzle-orm": "^0.45.4",

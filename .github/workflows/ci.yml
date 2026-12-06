@@ -32,13 +32,16 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://scitscat:scitscat@localhost:5432/scitscat_test
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Fail on high-severity advisories in anything that ships; dev tools are reported only.
+      - run: pnpm audit --prod --audit-level high
+      - run: pnpm audit || true
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -64,16 +67,18 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://scitscat:scitscat@localhost:5432/scitscat_test
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @scit-scat/web exec playwright install --with-deps chromium
       - run: pnpm --filter @scit-scat/web e2e
-      - uses: actions/upload-artifact@v4
+      # Again against the production build served by the server: real headers and CSP.
+      - run: pnpm --filter @scit-scat/web e2e:built
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-traces

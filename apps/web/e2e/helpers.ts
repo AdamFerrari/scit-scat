@@ -6,13 +6,34 @@ export async function snap(page: Page, name: string): Promise<void> {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
-/** Names must be unique per project, since every project runs against the same database. */
-export const unique = (name: string) => (test.info().project.name === 'phone' ? name : `${name} S`);
+/**
+ * Names must be unique per project (and per repeat, with --repeat-each), since every run shares
+ * one database and a user can only be at one active table.
+ */
+export const unique = (name: string) => {
+  const { project, repeatEachIndex } = test.info();
+  return `${name}${project.name === 'phone' ? '' : ' S'}${repeatEachIndex ? ` ${repeatEachIndex}` : ''}`;
+};
+
+/** Uncaught errors and CSP violations seen on any page during the current test. */
+const problems: string[] = [];
+
+/** Fail the test if any page hit an uncaught error or a content security policy violation. */
+export function expectNoPageErrors(): void {
+  const found = problems.splice(0);
+  expect(found, 'page errors or CSP violations').toEqual([]);
+}
 
 /** Open a fresh browser (its own cookies) and sign in with the dev login. */
 export async function newPlayer(browser: Browser, name: string, admin = false): Promise<Page> {
   const context = await browser.newContext(test.info().project.use);
   const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`));
+  page.on('console', (message) => {
+    if (/Content Security Policy|Refused to/i.test(message.text())) {
+      problems.push(`${name}: ${message.text()}`);
+    }
+  });
   await page.goto('/');
   await expect(page.getByLabel('Your name')).toBeVisible();
   if (name.startsWith('Pat')) await snap(page, '0-login');
@@ -77,9 +98,15 @@ export const takeUnplayed = (page: Page) => page.getByRole('button', { name: 'Ta
 export const hand = (page: Page) => page.getByRole('region', { name: 'Your hand' });
 export const CARD_NAME = / of (spades|hearts|diamonds|clubs)$/;
 
-/** Whoever's turn it is: the page whose Take unplayed button is enabled. */
-export const isYourTurn = async (page: Page) =>
-  (await takeUnplayed(page).isVisible()) && (await takeUnplayed(page).isEnabled());
+/**
+ * Whether it's this page's turn: its Take unplayed button is there and enabled. Checked in one
+ * step: asking isVisible() then isEnabled() can hang, if the button vanishes in between (a page
+ * catching up on a move) since isEnabled() waits for the element to exist.
+ */
+export const isYourTurn = (page: Page) =>
+  takeUnplayed(page).evaluateAll((buttons) =>
+    buttons.some((b) => !(b as HTMLButtonElement).disabled),
+  );
 
 /** Open the table menu and confirm one of its actions (Resign, Cancel game, Remove X…). */
 export async function fromMenu(page: Page, item: string, confirm: string): Promise<void> {

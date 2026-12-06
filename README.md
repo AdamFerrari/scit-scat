@@ -82,8 +82,10 @@ Google only redirects to `localhost` or a public https address, so phones on you
 | `pnpm lint`                                    | ESLint across the repo                                                                                                                                   |
 | `pnpm typecheck`                               | `tsc --noEmit` in every package                                                                                                                          |
 | `pnpm e2e`                                     | Playwright end-to-end tests on phone-sized browsers (first run: `pnpm --filter @scit-scat/web exec playwright install chromium`)                         |
+| `pnpm e2e:built`                               | The same tests against the production build, served by the server with its real security headers and CSP                                                 |
 | `pnpm --filter @scit-scat/server db:migrate`   | Apply database migrations (`db:generate` creates a new one after a schema change)                                                                        |
 | `pnpm --filter @scit-scat/server db:reset-dev` | Empty your local dev database (stop the dev server first). Add `--keep-users` to clear only tables and games, keeping accounts, admin roles and sign-ins |
+| `pnpm --filter @scit-scat/server load`         | Load check: 20 tables of 8 bots against a running server (see the top of `apps/server/src/load/load-cli.ts`; never production)                           |
 | `pnpm build`                                   | Production build (currently the web app)                                                                                                                 |
 | `pnpm format`                                  | Format with Prettier (`format:check` to verify)                                                                                                          |
 | `pnpm --filter @scit-scat/engine sim`          | Play bot games and check the engine's invariants (`--help`-style options in `packages/engine/src/sim/cli.ts`)                                            |

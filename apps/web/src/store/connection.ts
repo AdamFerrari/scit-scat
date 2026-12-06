@@ -70,7 +70,13 @@ export class GameConnection {
     this.socket = url ? io(url, options) : io(options);
 
     this.socket.on('connect', () => this.update({ status: 'connected' }));
-    this.socket.on('disconnect', () => this.update({ status: 'reconnecting' }));
+    this.socket.on('disconnect', (reason) => {
+      this.update({ status: 'reconnecting' });
+      // The server closed us: our session ended (signed out elsewhere) or the server is
+      // restarting. Socket.IO won't retry by itself here; try once, and the handshake tells us
+      // which (NOT_LOGGED_IN below), with normal retries if the server is still down.
+      if (reason === 'io server disconnect') this.socket.connect();
+    });
     this.socket.on('connect_error', (err) => {
       if (err.message === 'NOT_LOGGED_IN') {
         this.socket.disconnect();

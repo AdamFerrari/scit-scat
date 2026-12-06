@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
+    "e2e:built": "vite build && E2E_BUILT=1 playwright test",
     "dev:lan": "vite --host"
   },
   "dependencies": {

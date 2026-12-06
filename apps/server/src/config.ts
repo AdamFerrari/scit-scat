@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+/** Where `pnpm build` puts the web app. */
+const DEFAULT_WEB_DIST = fileURLToPath(new URL('../../web/dist', import.meta.url));
 
 const DEV_COOKIE_SECRET = 'dev-only-cookie-secret-change-me-0123456789';
 
@@ -11,6 +15,17 @@ const Env = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     HOST: z.string().default('127.0.0.1'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    /**
+     * How many proxies (load balancers) sit in front of the server, usually 1 on a hosting
+     * platform. Client IPs and https are then read from the X-Forwarded-* headers those proxies
+     * add; entries further back can be forged by the client, so they're ignored.
+     */
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /** The built web app to serve. Defaults to apps/web/dist in production; off otherwise. */
+    WEB_DIST: z.string().default(''),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
     DATABASE_URL: z.string().url().default('postgres://scitscat:scitscat@localhost:5432/scitscat'),
     /** Signs short-lived cookies (the Google sign-in handshake). Required in production. */
@@ -34,6 +49,12 @@ const Env = z
     RATE_LIMIT_MOVES: z.coerce.number().int().min(0).default(30),
     /** Table requests (create, join, leave, start, kick…) each user may make per minute. */
     RATE_LIMIT_TABLE: z.coerce.number().int().min(0).default(20),
+    /** HTTP requests per minute from one IP address. */
+    RATE_LIMIT_HTTP: z.coerce.number().int().min(0).default(300),
+    /** Sign-in attempts per minute from one IP address. */
+    RATE_LIMIT_LOGIN: z.coerce.number().int().min(0).default(20),
+    /** New socket connections per minute from one IP address. */
+    RATE_LIMIT_SOCKETS: z.coerce.number().int().min(0).default(60),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -54,6 +75,8 @@ const Env = z
   });
 
 export type Config = z.infer<typeof Env> & {
+  /** The origin browsers use to reach the app, from PUBLIC_URL (e.g. https://scitscat.example). */
+  publicOrigin: string;
   /** Google sign-in is available (client id and secret are set). */
   googleLogin: boolean;
   /** Cookies are marked Secure (sent over https only). */
@@ -70,6 +93,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     ...data,
     OWNER_EMAIL: data.OWNER_EMAIL.trim().toLowerCase(),
+    WEB_DIST: data.WEB_DIST || (data.NODE_ENV === 'production' ? DEFAULT_WEB_DIST : ''),
+    publicOrigin: new URL(data.PUBLIC_URL).origin,
     googleLogin: Boolean(data.GOOGLE_CLIENT_ID && data.GOOGLE_CLIENT_SECRET),
     secureCookies: data.PUBLIC_URL.startsWith('https://'),
   };

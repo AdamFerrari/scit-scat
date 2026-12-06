@@ -9,7 +9,7 @@ import type {
   ServerToClientEvents,
   TableState,
 } from '@scit-scat/protocol';
-import { buildApp } from '../app.ts';
+import { type BuildOptions, buildApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { TEST_DATABASE_URL } from './database.ts';
 
@@ -19,15 +19,24 @@ export interface TestServer {
 }
 
 /** Start the real server, with the test database and dev login, on a random local port. */
-export async function startServer(env: Record<string, string> = {}): Promise<TestServer> {
+export async function startServer(
+  env: Record<string, string> = {},
+  options: BuildOptions = {},
+): Promise<TestServer> {
   const app = await buildApp(
     loadConfig({
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,
       DEV_LOGIN: 'true',
       AUTO_DEAL_MS: '60000',
+      // Every test client comes from 127.0.0.1, so per-IP limits are raised (tests that check
+      // them set their own).
+      RATE_LIMIT_LOGIN: '10000',
+      RATE_LIMIT_SOCKETS: '10000',
+      RATE_LIMIT_HTTP: '10000',
       ...env,
     }),
+    options,
   );
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address() as AddressInfo;

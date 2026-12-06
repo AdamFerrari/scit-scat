@@ -2,8 +2,9 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DevLoginRequest } from '@scit-scat/protocol';
 import type { Config } from '../config.ts';
+import { allowedOrigin, loginRateLimit } from '../http/security.ts';
 import { registerGoogleLogin } from './google.ts';
-import { SESSION_COOKIE, type SessionRepository } from './sessions.ts';
+import type { SessionRepository } from './sessions.ts';
 import type { User } from './user.ts';
 import type { UserRepository } from './users.ts';
 
@@ -20,17 +21,6 @@ const unauthorized = (reply: FastifyReply) =>
 const forbidden = (reply: FastifyReply) =>
   reply.code(403).send({ error: { code: 'FORBIDDEN', message: "You can't do that" } });
 
-/** A browser only sends a cross-site Origin when another site made the request: refuse it. */
-function sameOrigin(request: FastifyRequest): boolean {
-  const origin = request.headers.origin;
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === request.headers.host;
-  } catch {
-    return false;
-  }
-}
-
 export function registerAuth(
   app: FastifyInstance,
   config: Config,
@@ -40,20 +30,27 @@ export function registerAuth(
   app.decorateRequest('user', null);
 
   // CSRF protection for state-changing requests: SameSite=Lax cookies plus an Origin check.
+  // Browsers always send Origin on cross-site requests; non-browser clients have no cookies to
+  // abuse, so a missing Origin is fine.
   app.addHook('onRequest', async (request, reply) => {
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && !sameOrigin(request)) {
+    const origin = request.headers.origin;
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
+      origin !== undefined &&
+      !allowedOrigin(config, origin, request.headers.host)
+    ) {
       return forbidden(reply);
     }
   });
 
   app.addHook('preHandler', async (request) => {
     if (request.url.startsWith('/api/') || request.url.startsWith('/auth/')) {
-      request.user = await sessions.lookup(request.cookies[SESSION_COOKIE]);
+      request.user = await sessions.lookup(request.cookies[sessions.cookieName]);
     }
   });
 
   const setSessionCookie = (reply: FastifyReply, token: string) => {
-    reply.setCookie(SESSION_COOKIE, token, {
+    reply.setCookie(sessions.cookieName, token, {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
@@ -62,14 +59,9 @@ export function registerAuth(
     });
   };
 
-  const signIn = async (
-    userId: string,
-    request: FastifyRequest | { headers: Record<string, unknown> },
-  ) =>
-    sessions.create(
-      userId,
-      typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined,
-    );
+  /** A new session for the user, replacing the one this browser had (if any). */
+  const signIn = (userId: string, request: FastifyRequest) =>
+    sessions.create(userId, request.headers['user-agent'], request.cookies[sessions.cookieName]);
 
   /** Which sign-in methods the login page should offer. */
   app.get('/api/auth/options', async () => ({
@@ -80,8 +72,13 @@ export function registerAuth(
   app.get('/api/me', async (request, reply) => request.user ?? unauthorized(reply));
 
   app.post('/auth/logout', async (request, reply) => {
-    await sessions.destroy(request.cookies[SESSION_COOKIE]);
-    reply.clearCookie(SESSION_COOKIE, { path: '/' });
+    await sessions.destroy(request.cookies[sessions.cookieName]);
+    reply.clearCookie(sessions.cookieName, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.secureCookies,
+    });
     return { ok: true };
   });
 
@@ -95,7 +92,7 @@ export function registerAuth(
   }
 
   if (config.DEV_LOGIN) {
-    app.post('/api/dev/login', async (request, reply) => {
+    app.post('/api/dev/login', { config: loginRateLimit(config) }, async (request, reply) => {
       const body = DevLoginRequest.safeParse(request.body);
       if (!body.success) {
         return reply.code(400).send({
