@@ -19,7 +19,7 @@ The Deploy workflow runs all of CI (tests, browser tests, the dependency audit, 
 
 1. Fly builds the image on its remote builder.
 2. **Migrations run first**, in a temporary Machine with the app's secrets. If they fail, the deploy stops and the running version is untouched.
-3. The single Machine is stopped and replaced. Everyone is disconnected for a few seconds; clients reconnect on their own and games resume from the database where they were.
+3. The single Machine is stopped, then started on the new version (Fly's log shows `stopped` before `started`: never two at once). Everyone is disconnected for a few seconds; clients reconnect on their own and games resume from the database where they were.
 
 Each deploy interrupts anyone mid-game for those few seconds, so prefer quiet times.
 
@@ -64,12 +64,12 @@ For better protection (10 days of backups, point-in-time restore), upgrade the c
 
 Secrets live only in Fly: `fly secrets list` shows their names (never their values). Setting a secret restarts the app, which briefly disconnects players.
 
-| Secret                                      | How to rotate                                                                                                                                                                    |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COOKIE_SECRET`                             | `fly secrets set COOKIE_SECRET="$(openssl rand -base64 48)"`. Only signs the short-lived Google sign-in handshake, so the only effect is that anyone mid-sign-in starts again.   |
-| `GOOGLE_CLIENT_SECRET`                      | Google Cloud Console → Credentials → the production client → add a new secret. `fly secrets set GOOGLE_CLIENT_SECRET=…`, check sign-in works, then delete the old one in Google. |
-| `DATABASE_URL`                              | Managed by `fly mpg attach`. To change the password, use the cluster's settings in the Fly dashboard, then re-attach.                                                            |
-| `FLY_API_TOKEN` (GitHub secret for deploys) | `fly tokens create deploy -x 8760h`, update the GitHub secret, then revoke the old token (`fly tokens list`, `fly tokens revoke <id>`).                                          |
+| Secret                                      | How to rotate                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COOKIE_SECRET`                             | `fly secrets set COOKIE_SECRET="$(openssl rand -base64 48)"`. Only signs the short-lived Google sign-in handshake, so the only effect is that anyone mid-sign-in starts again.                                                                                                                                                                                                                                                                  |
+| `GOOGLE_CLIENT_SECRET`                      | Google Cloud Console → Credentials → the production client → add a new secret. `fly secrets set GOOGLE_CLIENT_SECRET=…`, check sign-in works, then delete the old one in Google.                                                                                                                                                                                                                                                                |
+| `DATABASE_URL`                              | `fly mpg users rotate-password nvwq9oz37gqr3kl1 --username fly-user --yes --json` prints a new password: build `postgres://fly-user:<password, URL-encoded>@direct.nvwq9oz37gqr3kl1.flympg.net:5432/fly-db` and set it with `fly secrets import -a scit-scat` (reads `DATABASE_URL=…` from stdin, so it never lands in your shell history). The old password stops working at once; the app restarts with the new one. Last rotated 2026-12-06. |
+| `FLY_API_TOKEN` (GitHub secret for deploys) | **Current token expires 2027-12-06** (named `github-actions-deploy`). `fly tokens create deploy -x 8760h -a scit-scat -n github-actions-deploy \| gh secret set FLY_API_TOKEN` creates a new one and stores it without displaying it; then revoke the old one (`fly tokens list -a scit-scat`, `fly tokens revoke <id>`).                                                                                                                       |
 
 To sign **everyone** out (for example after a suspected session leak), delete all sessions: `fly mpg connect`, then `delete from sessions;`.
 
