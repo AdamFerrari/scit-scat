@@ -17,7 +17,8 @@ const gameOptions = fc.record({
   removeChance: fc.constantFrom(0, 0.002, 0.02),
 });
 
-describe('game properties', () => {
+// Hundreds of full games take a few seconds, and longer on a slow CI machine.
+describe('game properties', { timeout: 30_000 }, () => {
   it('every game keeps its invariants and finishes with one winner', () => {
     fc.assert(
       fc.property(gameOptions, (options) => {

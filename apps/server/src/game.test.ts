@@ -261,36 +261,31 @@ describe('leaving, resigning, kicking and cancelling during play', () => {
     expect(host.state?.status).toBe('playing');
   });
 
-  // Retried because hands are random: about 1 draw in 300 is a Scit Scat, which ends the round.
-  it(
-    'kicking the player whose turn it is, mid-turn, passes the turn on (decision 20)',
-    { retry: 2 },
-    async () => {
-      const { host, clients: players } = await setup(3);
-      const sync = (version = 0) => Promise.all(players.map((p) => p.synced(version)));
-      const dealer = players.find((p) => p.game?.you?.legalActions.includes('deal'))!;
-      await sync((await dealer.move({ type: 'deal' })).version);
-      if (host.game?.currentPlayerId === host.id) {
-        // The host can't kick themselves; let them take a turn first.
-        await sync((await host.move({ type: 'drawStock' })).version);
-        await sync((await host.move({ type: 'discard', card: host.game.you!.hand[0] })).version);
-      }
-      const current = players.find((p) => p.id === host.game?.currentPlayerId)!;
-      await sync((await current.move({ type: 'drawStock' })).version);
-      expect(current.game?.you?.hand).toHaveLength(4);
+  it('kicking the player whose turn it is, mid-turn, passes the turn on (decision 20)', async () => {
+    const { host, clients: players } = await setup(3);
+    const sync = (version = 0) => Promise.all(players.map((p) => p.synced(version)));
+    const dealer = players.find((p) => p.game?.you?.legalActions.includes('deal'))!;
+    await sync((await dealer.move({ type: 'deal' })).version);
+    if (host.game?.currentPlayerId === host.id) {
+      // The host can't kick themselves; let them take a turn first.
+      await sync((await host.move({ type: 'drawStock' })).version);
+      await sync((await host.move({ type: 'discard', card: host.game.you!.hand[0] })).version);
+    }
+    const current = players.find((p) => p.id === host.game?.currentPlayerId)!;
+    await sync((await current.move({ type: 'drawStock' })).version);
+    expect(current.game?.you?.hand).toHaveLength(4);
 
-      await host.ok('table:kick', { playerId: current.id });
-      await host.waitFor(
-        () => host.game?.players.find((p) => p.id === current.id)?.status === 'kicked',
-      );
-      expect(host.game?.currentPlayerId).not.toBe(current.id);
-      expect(host.game?.phase).toBe('awaitingDraw');
-      const remaining = players.filter((p) => p !== current);
-      await Promise.all(remaining.map((p) => p.synced(host.game!.version)));
-      const next = remaining.find((p) => p.id === host.game?.currentPlayerId)!;
-      await next.move({ type: 'drawStock' });
-    },
-  );
+    await host.ok('table:kick', { playerId: current.id });
+    await host.waitFor(
+      () => host.game?.players.find((p) => p.id === current.id)?.status === 'kicked',
+    );
+    expect(host.game?.currentPlayerId).not.toBe(current.id);
+    expect(host.game?.phase).toBe('awaitingDraw');
+    const remaining = players.filter((p) => p !== current);
+    await Promise.all(remaining.map((p) => p.synced(host.game!.version)));
+    const next = remaining.find((p) => p.id === host.game?.currentPlayerId)!;
+    await next.move({ type: 'drawStock' });
+  });
 
   it('the host cannot walk away from a game in progress, only once it is over', async () => {
     const { host, clients: players } = await setup(2);

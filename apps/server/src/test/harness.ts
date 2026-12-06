@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
-import type { Card, GameEvent, GameView } from '@scit-scat/engine';
+import { type Card, type GameEvent, type GameView, seededRng } from '@scit-scat/engine';
 import type {
   AckResult,
   ClientToServerEvents,
@@ -12,6 +12,12 @@ import type {
 import { type BuildOptions, buildApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { TEST_DATABASE_URL } from './database.ts';
+
+/**
+ * Every test server shuffles the same way, so tests see the same hands on every run. With random
+ * hands, a Scit Scat now and then ends a round before a test has made its move.
+ */
+const SEED = Number(process.env.TEST_SEED ?? 1);
 
 export interface TestServer {
   url: string;
@@ -36,7 +42,7 @@ export async function startServer(
       RATE_LIMIT_HTTP: '10000',
       ...env,
     }),
-    options,
+    { rng: seededRng(SEED), ...options },
   );
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address() as AddressInfo;

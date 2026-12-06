@@ -4,6 +4,7 @@ import type { Writable } from 'node:stream';
 import cookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { cryptoRng, type Rng } from '@scit-scat/engine';
 import { ClientErrorReport, type HealthResponse, type ReadyResponse } from '@scit-scat/protocol';
 import { registerAuth } from './auth/routes.ts';
 import { SessionRepository } from './auth/sessions.ts';
@@ -17,6 +18,8 @@ import { PostgresTableStore } from './tables/store.ts';
 export interface BuildOptions {
   /** Send logs here instead of stdout (tests use this to inspect them). */
   logStream?: Writable;
+  /** Shuffle with this instead of the cryptographic RNG (tests, so hands are repeatable). */
+  rng?: Rng;
 }
 
 const HOUR = 60 * 60 * 1000;
@@ -124,7 +127,12 @@ export async function buildApp(
   );
 
   const store = new PostgresTableStore(database.db);
-  const { tables } = attachRealtime(app, config, { sessions, users, store });
+  const { tables } = attachRealtime(app, config, {
+    sessions,
+    users,
+    store,
+    rng: options.rng ?? cryptoRng(),
+  });
   const saved = await store.loadActive();
   tables.restore(saved);
   if (saved.length > 0) app.log.info({ count: saved.length }, 'restored tables in progress');

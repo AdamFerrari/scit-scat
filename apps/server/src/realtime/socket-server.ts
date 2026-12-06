@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { Server, type Socket } from 'socket.io';
 import type { z } from 'zod';
-import { cryptoRng } from '@scit-scat/engine';
+import type { Rng } from '@scit-scat/engine';
 import {
   type AckResult,
   type ClientToServerEvents,
@@ -34,7 +34,7 @@ export type GameServer = Server<ClientToServerEvents, ServerToClientEvents, obje
 export function attachRealtime(
   app: FastifyInstance,
   config: Config,
-  deps: { sessions: SessionRepository; users: UserRepository; store: TableStore },
+  deps: { sessions: SessionRepository; users: UserRepository; store: TableStore; rng: Rng },
 ): { io: GameServer; tables: TableService } {
   const connectLimit = new RateLimiter(config.RATE_LIMIT_SOCKETS, 60_000);
   const io: GameServer = new Server(app.server, {
@@ -70,7 +70,7 @@ export function attachRealtime(
 
   const tables = new TableService({
     autoDealMs: config.AUTO_DEAL_MS,
-    rng: cryptoRng(),
+    rng: deps.rng,
     store: deps.store,
     isConnected: (userId) => socketsOf(userId).size > 0,
     onChange: publish,
