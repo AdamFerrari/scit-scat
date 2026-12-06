@@ -107,11 +107,11 @@ describe('YourHand', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('offers Knock on your turn (the Take buttons are by the piles)', async () => {
+  it('offers Knock on your turn (you take a card by tapping a pile)', async () => {
     const connection = withConnection(
       <YourHand game={view({ legalActions: ['drawDiscard', 'drawStock', 'knock'] })} />,
     );
-    expect(screen.getByText('Your turn: take a card, or knock')).toBeTruthy();
+    expect(screen.getByText('Your turn')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Take/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Knock' }));
     expect(connection.knock).toHaveBeenCalledOnce();
@@ -139,6 +139,10 @@ describe('YourHand', () => {
     );
     const confirm = screen.getByRole('button', { name: 'Tap a card above' });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
+    // Every card you could throw away wears the "you can tap this" style.
+    for (const card of screen.getAllByRole('button', { name: / of / })) {
+      expect(card.className).toContain('card--selectable');
+    }
     expect(screen.getByRole('button', { name: '9 of hearts' }).textContent).toContain('new');
 
     await userEvent.click(screen.getByRole('button', { name: '2 of spades' }));
@@ -154,26 +158,49 @@ describe('YourHand', () => {
 });
 
 describe('Piles', () => {
-  it('puts a Take button under each pile on your turn', async () => {
-    const connection = withConnection(
-      <Piles game={view({ legalActions: ['drawDiscard', 'drawStock', 'knock'] })} />,
-    );
-    const [stock, discard] = screen.getAllByRole('figure');
-    const takeUnplayed = screen.getByRole('button', { name: 'Take unplayed card' });
-    const takeDiscard = screen.getByRole('button', { name: 'Take discard (K♣)' });
-    expect(stock?.contains(takeUnplayed)).toBe(true);
-    expect(discard?.contains(takeDiscard)).toBe(true);
-    expect(takeDiscard.textContent).toBe('Take');
+  const yourTurn = (legalActions: YourView['legalActions'], extra: Partial<GameView> = {}) =>
+    view({ legalActions }, extra);
 
-    await userEvent.click(takeUnplayed);
+  it('on your turn, both piles are tappable and say what to do', async () => {
+    const connection = withConnection(
+      <Piles game={yourTurn(['drawDiscard', 'drawStock', 'knock'])} />,
+    );
+    const unplayed = screen.getByRole('button', { name: 'Take unplayed card' });
+    const discard = screen.getByRole('button', { name: 'Take discard (K♣)' });
+    expect(unplayed.className).toContain('card--selectable');
+    expect(discard.className).toContain('card--selectable');
+    expect(screen.getByText('Select a card or knock')).toBeTruthy();
+    expect(screen.queryByText('Take')).toBeNull(); // no separate Take buttons
+
+    await userEvent.click(unplayed);
     expect(connection.drawStock).toHaveBeenCalledOnce();
-    await userEvent.click(takeDiscard);
+    await userEvent.click(discard);
     expect(connection.drawDiscard).toHaveBeenCalledOnce();
   });
 
-  it("shows no Take buttons when it isn't your turn", () => {
+  it('once someone has knocked, the prompt drops "or knock"', () => {
+    withConnection(<Piles game={yourTurn(['drawDiscard', 'drawStock'])} />);
+    expect(screen.getByText('Select a card')).toBeTruthy();
+    expect(screen.queryByText('Select a card or knock')).toBeNull();
+  });
+
+  it("when it isn't your turn, the piles are just pictures", () => {
     withConnection(<Piles game={view({})} />);
     expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Unplayed pile, 40 cards' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'King of clubs' })).toBeTruthy();
+    expect(screen.queryByText(/Select a card/)).toBeNull();
+  });
+
+  it('an empty discard pile (just after a reshuffle) is not tappable', () => {
+    withConnection(
+      <Piles
+        game={yourTurn(['drawDiscard', 'drawStock'], { discardTop: null, discardCount: 0 })}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Take unplayed card' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Take discard/ })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Discard pile is empty' })).toBeTruthy();
   });
 });
 

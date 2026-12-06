@@ -103,11 +103,11 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 
 ### W1: Tap a pile to take its card
 
-- [ ] Pile cards become buttons on your turn, with the same accessible names as the old Take buttons
-- [ ] Shared "selectable" style (yellow border and glow, still when reduced motion is on), also used for choosing a discard
-- [ ] "Select a card or knock" / "Select a card" prompt in the table area; hand prompt no longer repeats it
-- [ ] Take buttons removed; table area shorter on phones
-- [ ] Component tests; browser tests updated; screenshots reviewed at 412px and 360px
+- [x] Pile cards become buttons on your turn, with the same accessible names as the old Take buttons
+- [x] Shared "selectable" style (yellow border and glow, still when reduced motion is on), also used for choosing a discard
+- [x] "Select a card or knock" / "Select a card" prompt in the table area; hand prompt no longer repeats it
+- [x] Take buttons removed; table area shorter on phones
+- [x] Component tests; browser tests updated; screenshots reviewed at 412px and 360px
 - [ ] Released and deployed
 
 ### W2: Instructions page

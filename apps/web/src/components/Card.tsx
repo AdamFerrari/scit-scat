@@ -18,17 +18,29 @@ interface CardProps {
   selected?: boolean;
   /** The card just drawn this turn. */
   isNew?: boolean;
+  /** Makes the card a button. While it's enabled it wears the "you can tap this" style. */
   onSelect?: () => void;
   disabled?: boolean;
+  /** What the button says to screen readers, when it does more than name the card. */
+  label?: string;
 }
 
 /** A face-up card. Suits are shown with both colour and symbol. */
-export function Card({ card, size = 'normal', selected, isNew, onSelect, disabled }: CardProps) {
+export function Card({
+  card,
+  size = 'normal',
+  selected,
+  isNew,
+  onSelect,
+  disabled,
+  label,
+}: CardProps) {
   const red = card.suit === 'H' || card.suit === 'D';
   const className = [
     'card',
     size === 'small' && 'card--small',
     red ? 'card--red' : 'card--black',
+    onSelect && !disabled && 'card--selectable',
     selected && 'card--selected',
     isNew && 'card--new',
   ]
@@ -64,7 +76,7 @@ export function Card({ card, size = 'normal', selected, isNew, onSelect, disable
     <button
       type="button"
       className={className}
-      aria-label={cardLabel(card)}
+      aria-label={label ?? cardLabel(card)}
       aria-pressed={selected}
       onClick={onSelect}
       disabled={disabled}
@@ -74,13 +86,33 @@ export function Card({ card, size = 'normal', selected, isNew, onSelect, disable
   );
 }
 
-/** A face-down card, e.g. the unplayed pile. */
-export function CardBack({ label, size = 'normal' }: { label: string; size?: 'normal' | 'small' }) {
+/** A face-down card, e.g. the unplayed pile. With `onSelect` it's a button, like `Card`. */
+export function CardBack({
+  label,
+  size = 'normal',
+  onSelect,
+  disabled,
+}: {
+  label: string;
+  size?: 'normal' | 'small';
+  onSelect?: () => void;
+  disabled?: boolean;
+}) {
+  const className = [
+    'card card--back',
+    size === 'small' && 'card--small',
+    onSelect && !disabled && 'card--selectable',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (!onSelect) return <span className={className} role="img" aria-label={label} />;
   return (
-    <span
-      className={`card card--back${size === 'small' ? ' card--small' : ''}`}
-      role="img"
+    <button
+      type="button"
+      className={className}
       aria-label={label}
+      onClick={onSelect}
+      disabled={disabled}
     />
   );
 }

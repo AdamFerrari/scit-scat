@@ -513,15 +513,17 @@ summary:focus-visible {
   gap: 2rem;
 }
 
-.piles--your-turn .card {
-  box-shadow:
-    0 0 0 3px var(--gold),
-    0 2px 6px rgb(0 0 0 / 0.35);
+.piles-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
 }
 
-.pile__take {
-  min-width: 5.5rem;
-  min-height: var(--tap);
+.piles__prompt {
+  margin: 0;
+  font-weight: 700;
+  color: var(--gold);
 }
 
 .pile {
@@ -561,6 +563,36 @@ button.card {
   touch-action: manipulation;
 }
 
+/* "You can tap this": a card you can take or throw away right now. */
+.card--selectable {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 0 14px 2px rgb(250 204 21 / 0.5),
+    0 2px 6px rgb(0 0 0 / 0.35);
+  animation: card-glow 1.6s ease-in-out infinite alternate;
+}
+
+.card--selectable:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+
+@keyframes card-glow {
+  to {
+    box-shadow:
+      0 0 0 3px var(--gold),
+      0 0 22px 6px rgb(250 204 21 / 0.75),
+      0 2px 6px rgb(0 0 0 / 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card--selectable {
+    animation: none;
+  }
+}
+
 .card--red {
   color: var(--red);
 }
@@ -597,11 +629,15 @@ button.card {
 }
 
 .card--selected {
-  transform: translateY(-0.6rem);
+  /* The card you've picked: lifted, with a white ring inside the gold, unlike the plain
+     "you can tap this" glow on the others. */
+  animation: none;
+  transform: translateY(-0.9rem);
   border-color: var(--gold);
   box-shadow:
-    0 0 0 3px var(--gold),
-    0 6px 12px rgb(0 0 0 / 0.4);
+    0 0 0 4px white,
+    0 0 0 8px var(--gold),
+    0 10px 18px rgb(0 0 0 / 0.5);
 }
 
 .card--back {
@@ -658,7 +694,7 @@ button.card {
   display: flex;
   justify-content: center;
   gap: 0.5rem;
-  padding-top: 0.6rem; /* room for a selected card to lift */
+  padding-top: 1rem; /* room for a selected card to lift */
 }
 
 .hand__score {

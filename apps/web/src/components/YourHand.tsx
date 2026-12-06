@@ -4,7 +4,7 @@ import { useConnection, useSnapshot } from '../store/context.tsx';
 import { Card, shortLabel } from './Card.tsx';
 
 /**
- * Your cards and, on your turn, Knock (the Take buttons sit under the piles, see Piles.tsx);
+ * Your cards and, on your turn, Knock (you take a card by tapping a pile, see Piles.tsx);
  * then choose a card to throw away. Remount with a new key each game version to reset the choice.
  */
 export function YourHand({ game }: { game: GameView }) {
@@ -29,11 +29,9 @@ export function YourHand({ game }: { game: GameView }) {
 
   let prompt: string;
   if (choosingDiscard) prompt = 'Choose a card to throw away';
-  else if (legal.includes('drawStock')) {
-    prompt = legal.includes('knock')
-      ? 'Your turn: take a card, or knock'
-      : 'Your turn: take a card';
-  } else if (current) {
+  // What to do is spelled out by the piles ("Select a card or knock"); here, just whose turn.
+  else if (legal.includes('drawStock')) prompt = 'Your turn';
+  else if (current) {
     prompt =
       game.phase === 'awaitingDiscard'
         ? `${current.name} is choosing a discard…`

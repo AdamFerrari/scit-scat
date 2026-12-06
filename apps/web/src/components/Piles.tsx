@@ -3,52 +3,46 @@ import { useConnection, useSnapshot } from '../store/context.tsx';
 import { Card, CardBack, shortLabel } from './Card.tsx';
 
 /**
- * The face-down unplayed pile and the face-up discard pile. On your turn, each has a Take button
- * right underneath it.
+ * The face-down unplayed pile and the face-up discard pile. On your turn you take a card by
+ * tapping the pile you want: both piles light up, and a prompt says so.
  */
 export function Piles({ game }: { game: GameView }) {
   const connection = useConnection();
   const { busy } = useSnapshot();
-  const canDraw = game.you?.legalActions.includes('drawStock') ?? false;
+  const legal = game.you?.legalActions ?? [];
+  const canDraw = legal.includes('drawStock');
+  const canKnock = legal.includes('knock');
 
   return (
-    <div className={`piles${canDraw ? ' piles--your-turn' : ''}`}>
-      <figure className="pile">
-        <CardBack label={`Unplayed pile, ${game.stockCount} cards`} />
-        <figcaption>Unplayed · {game.stockCount}</figcaption>
-        {canDraw && (
-          <button
-            type="button"
-            className="button button--primary button--small pile__take"
-            aria-label="Take unplayed card"
+    <div className="piles-area">
+      <div className="piles">
+        <figure className="pile">
+          <CardBack
+            label={canDraw ? 'Take unplayed card' : `Unplayed pile, ${game.stockCount} cards`}
+            onSelect={canDraw ? () => void connection.drawStock() : undefined}
             disabled={busy}
-            onClick={() => void connection.drawStock()}
-          >
-            Take
-          </button>
-        )}
-      </figure>
-      <figure className="pile">
-        {game.discardTop ? (
-          <Card card={game.discardTop} />
-        ) : (
-          <span className="card card--empty" aria-label="Discard pile is empty" role="img" />
-        )}
-        <figcaption>Discard</figcaption>
-        {canDraw && (
-          <button
-            type="button"
-            className="button button--primary button--small pile__take"
-            aria-label={
-              game.discardTop ? `Take discard (${shortLabel(game.discardTop)})` : 'Take discard'
-            }
-            disabled={busy || !game.discardTop}
-            onClick={() => void connection.drawDiscard()}
-          >
-            Take
-          </button>
-        )}
-      </figure>
+          />
+          <figcaption>Unplayed · {game.stockCount}</figcaption>
+        </figure>
+        <figure className="pile">
+          {game.discardTop ? (
+            <Card
+              card={game.discardTop}
+              label={canDraw ? `Take discard (${shortLabel(game.discardTop)})` : undefined}
+              onSelect={canDraw ? () => void connection.drawDiscard() : undefined}
+              disabled={busy}
+            />
+          ) : (
+            <span className="card card--empty" aria-label="Discard pile is empty" role="img" />
+          )}
+          <figcaption>Discard</figcaption>
+        </figure>
+      </div>
+      {canDraw && (
+        <p className="piles__prompt" aria-live="polite">
+          {canKnock ? 'Select a card or knock' : 'Select a card'}
+        </p>
+      )}
     </div>
   );
 }
