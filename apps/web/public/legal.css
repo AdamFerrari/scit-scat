@@ -1,4 +1,4 @@
-/* Plain pages outside the app (the privacy policy). Kept separate so the CSP needs no inline styles. */
+/* Plain pages outside the app (instructions, privacy, terms). Separate so the CSP needs no inline styles. */
 :root {
   color-scheme: dark;
   font-family:
@@ -34,4 +34,55 @@ a {
 
 .muted {
   color: #a7c4b1;
+}
+
+/* ---------- the instructions page ---------- */
+
+h3 {
+  font-size: 1rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+li {
+  margin: 0.35rem 0;
+}
+
+.example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: rgb(0 0 0 / 0.25);
+}
+
+.mini {
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.35rem;
+  background: white;
+  color: #111827;
+  font-weight: 700;
+}
+
+.red {
+  color: #b91c1c;
+}
+
+details {
+  border-bottom: 1px solid rgb(255 255 255 / 0.15);
+}
+
+summary {
+  padding: 0.7rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details p {
+  margin: 0 0 0.9rem;
+}
+
+.footer {
+  margin-top: 2rem;
 }

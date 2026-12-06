@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { Title } from './Login.tsx';
+import { HelpLink } from './TopBar.tsx';
 
 /** Not at a table yet: join one by name, or create one. */
 export function Home({
@@ -43,6 +44,7 @@ export function Home({
             ·{' '}
           </>
         )}
+        <HelpLink /> ·{' '}
         <button type="button" className="link" onClick={onLogout}>
           Sign out
         </button>

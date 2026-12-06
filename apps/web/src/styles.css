@@ -430,9 +430,42 @@ summary:focus-visible {
   gap: 0.5rem;
 }
 
+.game__title {
+  flex: 1;
+  min-width: 0; /* let a long table name shorten instead of pushing the bar wider */
+}
+
 .game__table {
   font-weight: 700;
   font-size: 1.1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two short lines, beside the table name's two, so the bar is no taller. */
+.game__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.logo {
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.help-link {
+  color: var(--gold);
+  font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 .seats {

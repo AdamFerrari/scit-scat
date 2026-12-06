@@ -9,6 +9,7 @@ import { RoundResults } from './RoundResults.tsx';
 import { ScitScatOverlay } from './ScitScatOverlay.tsx';
 import { Seats } from './Seats.tsx';
 import { TableMenu } from './TableMenu.tsx';
+import { HelpLink, Logo, TopBar } from './TopBar.tsx';
 import { YourHand } from './YourHand.tsx';
 
 /** The table during play (and after it ends). */
@@ -22,6 +23,7 @@ export function Game({ table }: { table: TableState }) {
   if (!game || over) {
     return (
       <main className="screen">
+        <TopBar />
         <GameOver table={table} />
         <ActionFeed feed={feed} />
       </main>
@@ -34,12 +36,18 @@ export function Game({ table }: { table: TableState }) {
   return (
     <main className="screen game">
       <header className="game__bar">
-        <div>
+        <div className="game__title">
           <p className="game__table">{table.name}</p>
           <p className="muted">
             {game.roundNumber > 0 ? `Round ${game.roundNumber}` : 'Starting'} · Pot{' '}
             <strong aria-label={`${game.pot} chips in the pot`}>{game.pot}</strong>
           </p>
+        </div>
+        <div className="game__brand">
+          <span className="logo">
+            <Logo />
+          </span>
+          <HelpLink />
         </div>
         <TableMenu table={table} />
       </header>

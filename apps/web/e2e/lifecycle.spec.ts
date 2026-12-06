@@ -134,3 +134,43 @@ test('signing out in one tab signs that browser out everywhere', async ({ browse
   await expect(first.getByLabel('Your name')).toBeVisible();
   await expect(second.getByLabel('Your name')).toBeVisible();
 });
+
+test('every screen links to the instructions, in a new tab', async ({ browser }) => {
+  const help = (page: Page) => page.getByRole('link', { name: 'How to play' });
+  const expectHelp = async (page: Page) => {
+    await expect(help(page)).toBeVisible();
+    await expect(help(page)).toHaveAttribute('target', '_blank');
+  };
+
+  // Signed out, and the plain pages.
+  const visitor = await (await browser.newContext(test.info().project.use)).newPage();
+  for (const path of ['/', '/privacy.html', '/terms.html']) {
+    await visitor.goto(path);
+    await expectHelp(visitor);
+  }
+
+  // Start page, lobby, game and game over.
+  const home = await newPlayer(browser, unique('Hal'));
+  await expectHelp(home);
+  const { pages } = await setUpTable(browser, ['Ida', 'Jo']);
+  const host = pages[0]!;
+  await expectHelp(host);
+  await snap(host, '9-lobby');
+  await startGame(pages);
+  await expectHelp(host);
+  await snap(host, '9-game');
+
+  // It opens beside the game, which stays where it was.
+  const opened = host.context().waitForEvent('page');
+  await help(host).click();
+  const instructions = await opened;
+  await expect(instructions.getByRole('heading', { name: 'How to play Scit Scat' })).toBeVisible();
+  await instructions.getByText('What if the unplayed pile runs out?').click();
+  await expect(instructions.getByText('The discards are shuffled')).toBeVisible();
+  await snap(instructions, '9-instructions');
+  await expect(host.getByRole('region', { name: 'Table' })).toBeVisible();
+
+  await fromMenu(host, 'Cancel game', 'Cancel game');
+  await expect(host.getByRole('heading', { name: 'The game was cancelled' })).toBeVisible();
+  await expectHelp(host);
+});

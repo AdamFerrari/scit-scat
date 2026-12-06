@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { type AuthOptions, devLogin, fetchAuthOptions, type Me } from '../api.ts';
+import { HelpLink, Logo } from './TopBar.tsx';
 
 /** Sign in with Google, or (in development) just pick a name. */
 export function Login({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
@@ -38,7 +39,7 @@ export function Login({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
         {options?.devLogin && <DevLogin onLoggedIn={onLoggedIn} onError={setError} />}
       </div>
       <p className="muted center">
-        Play the classic card game with friends, on your phone or computer.{' '}
+        Play the classic card game with friends, on your phone or computer. <HelpLink /> ·{' '}
         <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a>
       </p>
     </main>
@@ -98,7 +99,7 @@ export function Title() {
   return (
     <header className="title">
       <h1>
-        Scit Scat <span aria-hidden="true">♠♥♦♣</span>
+        <Logo />
       </h1>
       <p className="title__tagline">Get to 31. Don't be lowest.</p>
     </header>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { listUsers, type Role, setRole, type UserListing } from '../api.ts';
+import { TopBar } from './TopBar.tsx';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 
@@ -31,6 +32,7 @@ export function Users({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen">
+      <TopBar />
       <header className="game__bar">
         <h1>Users</h1>
         <button type="button" className="button button--small button--secondary" onClick={onBack}>

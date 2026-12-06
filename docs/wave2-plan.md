@@ -108,15 +108,15 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 - [x] "Select a card or knock" / "Select a card" prompt in the table area; hand prompt no longer repeats it
 - [x] Take buttons removed; table area shorter on phones
 - [x] Component tests; browser tests updated; screenshots reviewed at 412px and 360px
-- [ ] Released and deployed
+- [x] Released and deployed (v1.1.0)
 
 ### W2: Instructions page
 
-- [ ] `instructions.html` written from rules.md, the decisions and the app's flows, and checked against the engine
-- [ ] Your review of the wording
-- [ ] "How to play" link (new tab) on every screen and on the privacy and terms pages
-- [ ] Compact Scit Scat logo in the lobby and game top bars, sharing one component with the start page's title
-- [ ] Browser test: link on each screen, opens in a new tab, no CSP violations
+- [x] `instructions.html` written from rules.md, the decisions and the app's flows, and checked against the engine
+- [x] Your review of the wording
+- [x] "How to play" link (new tab) on every screen and on the privacy and terms pages
+- [x] Compact Scit Scat logo in the lobby and game top bars, sharing one component with the start page's title
+- [x] Browser test: link on each screen, opens in a new tab, no CSP violations
 - [ ] Released and deployed
 
 ### W3: Table chat

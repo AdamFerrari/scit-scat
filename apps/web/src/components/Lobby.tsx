@@ -1,6 +1,7 @@
 import type { TableState } from '@scit-scat/protocol';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { ConfirmButton } from './Confirm.tsx';
+import { TopBar } from './TopBar.tsx';
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 8;
@@ -14,6 +15,7 @@ export function Lobby({ table }: { table: TableState }) {
 
   return (
     <main className="screen">
+      <TopBar />
       <header className="lobby__header">
         <p className="lobby__eyebrow">Table</p>
         <h1 className="lobby__name">{table.name}</h1>
