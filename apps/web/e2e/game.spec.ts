@@ -89,6 +89,9 @@ test('three players on phones create a table, deal, and play a round', async ({ 
     }
     await takeUnplayed(page).click();
     const cards = hand(page).getByRole('button', { name: CARD_NAME });
+    // Very occasionally the card taken makes a Scit Scat, which ends the round there and then.
+    await expect(cards.nth(3).or(results(page))).toBeVisible();
+    if (await results(page).isVisible()) break;
     await expect(cards).toHaveCount(4);
     await cards.first().click();
     await expect(cards.first()).toHaveAttribute('aria-pressed', 'true');

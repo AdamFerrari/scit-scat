@@ -1,4 +1,4 @@
-import { type Card, createDeck, isScitScat, sameCard, scoreHand } from './cards.ts';
+import { type Card, createDeck, isScitScat, sameCard, scitScatExtra, scoreHand } from './cards.ts';
 import { type Rng, shuffle } from './rng.ts';
 import {
   type Action,
@@ -266,6 +266,7 @@ function drawDiscard(ctx: Ctx, playerId: string): void {
   if (!card) throw new Error('Discard pile is empty');
   takeCard(ctx, seat, card);
   ctx.events.push({ type: 'drew', playerId, source: 'discard', card });
+  declareScitScat(ctx, seat);
 }
 
 function drawStock(ctx: Ctx, playerId: string): void {
@@ -283,12 +284,23 @@ function drawStock(ctx: Ctx, playerId: string): void {
   if (!card) throw new Error('No cards left to draw');
   takeCard(ctx, seat, card);
   ctx.events.push({ type: 'drew', playerId, source: 'stock' });
+  declareScitScat(ctx, seat);
 }
 
 function takeCard(ctx: Ctx, seat: number, card: Card): void {
   player(ctx.s, seat).hand.push(card);
   round(ctx.s).drawnCard = card;
   ctx.s.phase = 'awaitingDiscard';
+}
+
+/**
+ * Decision 26: a card that completes 31 is a Scit Scat at once. The extra card is thrown away for
+ * the player, which ends the round.
+ */
+function declareScitScat(ctx: Ctx, seat: number): void {
+  const p = player(ctx.s, seat);
+  const extra = scitScatExtra(p.hand);
+  if (extra) discard(ctx, p.id, extra);
 }
 
 function discard(ctx: Ctx, playerId: string, card: Card): void {
@@ -305,7 +317,7 @@ function discard(ctx: Ctx, playerId: string, card: Card): void {
   ctx.s.phase = 'awaitingDraw';
   ctx.events.push({ type: 'discarded', playerId, card: discarded });
 
-  // Decision 3: Scit Scat is checked after every turn, including the final lap after a knock.
+  // Decision 3: Scit Scat counts on any turn, including the final lap after a knock.
   if (isScitScat(p.hand)) {
     ctx.events.push({ type: 'scitScat', playerIds: [playerId], dealt: false });
     endRound(ctx, 'scitScat', [playerId], false);

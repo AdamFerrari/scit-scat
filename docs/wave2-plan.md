@@ -6,6 +6,7 @@ The plan for the three improvements in [wave2-goals.md](wave2-goals.md): tap a p
 | ---- | ------------------------- | ------ | ---------------------------------------------------------------------------------------- |
 | W1   | Tap a pile to take a card | Small  | Web only, no server change. Players feel it straight away.                               |
 | W2   | Instructions page         | Medium | Mostly writing. Goes after W1 so it can describe the new way of taking cards.            |
+| W4   | Scit Scat on the draw     | Small  | Added later (goal 4). A rules change in the engine, released before chat.                |
 | W3   | Table chat                | Larger | The only step touching the server, the protocol and the privacy policy. Its own release. |
 
 Nothing here changes the game rules or decision 24: chat is saved and broadcast by the one server process, like game updates.
@@ -99,6 +100,17 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 - **Web:** the chat box (send, clear, disabled offline, too-long input) and chat entries in the activity box.
 - **Browser:** two players chat in the lobby and during a game, on both phone sizes, and the conversation is still there after a refresh.
 
+## W4: Scit Scat on the draw
+
+Added after W2 shipped, from goal 4, and **released before W3** because it's small and separate from chat.
+
+**Goal:** taking a card that makes 31 is a Scit Scat at once, as at a real table. You no longer have to throw the extra card away first.
+
+- **Either pile, any turn,** including the last lap after a knock. The engine throws away the extra card itself, then ends the round exactly as before.
+- **If there's a choice** (an Ace and three ten-point cards of one suit), the lowest goes, in the order 10, J, Q, K.
+- **Nothing new for the app to show:** the activity box lists the take, the discard and the Scit Scat, and the full-screen announcement appears as it does now.
+- Recorded as decision 26 in [plan.md](plan.md), and in [rules.md](rules.md) and the Instructions page.
+
 ## Checklist
 
 ### W1: Tap a pile to take its card
@@ -117,7 +129,7 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 - [x] "How to play" link (new tab) on every screen and on the privacy and terms pages
 - [x] Compact Scit Scat logo in the lobby and game top bars, sharing one component with the start page's title
 - [x] Browser test: link on each screen, opens in a new tab, no CSP violations
-- [ ] Released and deployed
+- [x] Released and deployed (v1.2.0)
 
 ### W3: Table chat
 
@@ -129,6 +141,13 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 - [ ] Privacy policy: "Chat messages" in what we collect, and how long they're kept
 - [ ] Server, web and browser tests, including the log audit
 - [ ] Instructions page gains the chat line
+- [ ] Released and deployed
+
+### W4: Scit Scat on the draw (released before W3)
+
+- [x] Engine: a draw that makes 31 throws away the extra card and declares Scit Scat
+- [x] Tests: both piles, after a knock, the lowest of three tens, and draws that don't make 31
+- [x] rules.md, decision 26, and the Instructions page
 - [ ] Released and deployed
 
 ## Decisions

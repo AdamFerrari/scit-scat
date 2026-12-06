@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isOnGrace } from './types.ts';
 import {
   act,
+  cards,
   chipsOf,
   deal,
   discard,
@@ -13,7 +14,6 @@ import {
   knock,
   midRound,
   passTurn,
-  play,
   statusOf,
 } from './test/fixtures.ts';
 
@@ -143,15 +143,16 @@ describe('do-over (rules: all remaining players on Grace tie)', () => {
 });
 
 describe('Scit Scat during play (rules)', () => {
-  it('ends the round immediately; everyone else pays', () => {
+  it('decision 26: is declared as soon as the card is taken; everyone else pays', () => {
     const state = midRound({
       players: 3,
       hands: ['2S 3S 4S', 'AH KH 2C', '2D 3D 4D'],
       discard: 'QH',
       currentSeat: 1,
     });
-    const { state: after, events } = play(state, [drawDiscard(1), discard(1, '2C')]);
+    const { state: after, events } = act(state, drawDiscard(1));
     expect(eventTypes(events)).toEqual(['drew', 'discarded', 'scitScat', 'roundEnded']);
+    expect(events[1]).toEqual({ type: 'discarded', playerId: id(1), card: cards('2C')[0] });
     expect(events[2]).toEqual({ type: 'scitScat', playerIds: [id(1)], dealt: false });
     expect(after.lastRound).toMatchObject({
       endReason: 'scitScat',
@@ -162,6 +163,34 @@ describe('Scit Scat during play (rules)', () => {
     expect(chipsOf(after)).toEqual([2, 3, 2]);
   });
 
+  it('decision 26: works from the unplayed pile too, keeping the 31 and not the extra card', () => {
+    const state = midRound({
+      players: 2,
+      hands: ['2S 3S 4S', 'KS QS JS'],
+      stock: 'AS',
+      currentSeat: 1,
+    });
+    const { state: after, events } = act(state, drawStock(1));
+    expect(eventTypes(events)).toEqual(['drew', 'discarded', 'scitScat', 'roundEnded']);
+    // Any of the three tens could go: it's the lowest.
+    expect(events[1]).toEqual({ type: 'discarded', playerId: id(1), card: cards('JS')[0] });
+    const winner = after.lastRound?.hands.find((h) => h.playerId === id(1));
+    expect(winner).toEqual({ playerId: id(1), hand: cards('KS QS AS'), score: 31 });
+    expectRejected(after, discard(1, 'KS'), 'WRONG_PHASE');
+  });
+
+  it('a draw that does not make 31 still asks for a discard', () => {
+    const state = midRound({
+      players: 2,
+      hands: ['2S 3S 4S', 'AH KH 2C'],
+      discard: '9H',
+      currentSeat: 1,
+    });
+    const { state: after, events } = act(state, drawDiscard(1));
+    expect(eventTypes(events)).toEqual(['drew']);
+    expect(after.phase).toBe('awaitingDiscard');
+  });
+
   it('decision 3: still applies after a knock, and ends the round before the lap finishes', () => {
     let state = midRound({
       players: 4,
@@ -170,7 +199,7 @@ describe('Scit Scat during play (rules)', () => {
       currentSeat: 0,
     });
     state = act(state, knock(0)).state;
-    const { state: after } = play(state, [drawStock(1), discard(1, '2C')]);
+    const { state: after } = act(state, drawStock(1));
     expect(after.phase).toBe('awaitingDeal');
     expect(after.lastRound?.endReason).toBe('scitScat');
     expect(chipsOf(after)).toEqual([2, 3, 2, 2]); // seats 2 and 3 never got their final turn
@@ -184,7 +213,7 @@ describe('Scit Scat during play (rules)', () => {
       discard: 'QH',
       currentSeat: 1,
     });
-    const { state: after } = play(state, [drawDiscard(1), discard(1, '2C')]);
+    const { state: after } = act(state, drawDiscard(1));
     expect(statusOf(after)).toEqual(['eliminated', 'active', 'active']);
     expect(chipsOf(after)).toEqual([0, 3, 0]);
   });
@@ -198,7 +227,7 @@ describe('Scit Scat during play (rules)', () => {
       discard: 'QH',
       currentSeat: 1,
     });
-    const { state: after, events } = play(state, [drawDiscard(1), discard(1, '2C')]);
+    const { state: after, events } = act(state, drawDiscard(1));
     expect(after.phase).toBe('gameOver');
     expect(after.winnerId).toBe(id(1));
     expect(events.at(-1)).toEqual({ type: 'gameOver', winnerId: id(1), potWon: 9 });

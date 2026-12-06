@@ -43,6 +43,17 @@ export function isScitScat(hand: readonly Card[]): boolean {
   return hand.length === 3 && scoreHand(hand) === SCIT_SCAT_SCORE;
 }
 
+/**
+ * For a 4-card hand holding a Scit Scat: the card to throw away to leave the 31. If there's a
+ * choice (an Ace and three ten-point cards of one suit), it's the lowest, in the order 10, J, Q, K.
+ * Null if no three of the cards make 31.
+ */
+export function scitScatExtra(hand: readonly Card[]): Card | null {
+  const extras = hand.filter((card) => isScitScat(hand.filter((c) => c !== card)));
+  extras.sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank));
+  return extras[0] ?? null;
+}
+
 export function sameCard(a: Card, b: Card): boolean {
   return a.rank === b.rank && a.suit === b.suit;
 }

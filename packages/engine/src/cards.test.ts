@@ -7,6 +7,7 @@ import {
   isScitScat,
   parseCard,
   parseCards,
+  scitScatExtra,
   scoreHand,
 } from './cards.ts';
 
@@ -61,6 +62,31 @@ describe('isScitScat', () => {
     expect(isScitScat(parseCards('AS KS 10S'))).toBe(true);
     expect(isScitScat(parseCards('AS KS 9S'))).toBe(false);
     expect(isScitScat(parseCards('AS KS 10H'))).toBe(false);
+  });
+});
+
+describe('scitScatExtra (decision 26)', () => {
+  const extra = (hand: string) => {
+    const card = scitScatExtra(parseCards(hand));
+    return card && cardId(card);
+  };
+
+  it('finds the card not needed for 31, wherever it is in the hand', () => {
+    expect(extra('AH KH 2C QH')).toBe('2C');
+    expect(extra('5H AH KH QH')).toBe('5H'); // same suit, but not part of the 31
+    expect(extra('AH KH 10H AS')).toBe('AS');
+  });
+
+  it('with an Ace and three tens of one suit, throws away the lowest ten', () => {
+    expect(extra('KS QS JS AS')).toBe('JS');
+    expect(extra('KS 10S QS AS')).toBe('10S');
+    expect(extra('AS 10S JS KS')).toBe('10S');
+  });
+
+  it('is null when no three cards make 31', () => {
+    expect(extra('AH KH 9H 2H')).toBeNull(); // 32 in hearts, but not with three cards
+    expect(extra('KH QH JH 10H')).toBeNull();
+    expect(extra('AH KH QS JD')).toBeNull();
   });
 });
 
