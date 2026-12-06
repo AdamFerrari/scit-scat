@@ -228,6 +228,11 @@ Each phase lists its **goal**, **scope**, and **exit criteria**. Don't start the
 
 - Choose a host. The recommendation is **Fly.io or Render**: single-container deploys, WebSocket support, managed Postgres, and automatic TLS.
 - Multi-stage Dockerfile running as a non-root user. The server serves the built web app as static files.
+- **Exactly one server instance per environment** (decision 24). Running games, and the check that table names are unique, live in that one server's memory. A second instance would split tables between servers and could let two tables claim the same name. So:
+  - Autoscaling stays off, with the instance count fixed at 1.
+  - Deploys must stop the old instance before starting the new one. Many hosts' "zero-downtime" deploys run old and new side by side for a while, which would briefly mean two instances, so check the host's deploy strategy and turn that overlap off.
+  - A deploy therefore briefly disconnects everyone. That's accepted: clients reconnect on their own, and games resume from the database exactly where they were (Phase 4).
+  - The load check (Phase 6) shows one instance has plenty of headroom: 20 full tables answered in about 10ms at the 99th percentile on a laptop.
 - Environments: `staging` and `prod`, with separate Google OAuth clients and databases.
 - **CD:** merging to `main` deploys to staging; a tagged release deploys to prod. Migrations run before the app starts.
 - Custom domain with TLS. Configure the Google OAuth consent screen and redirect URIs.
@@ -243,6 +248,7 @@ Each phase lists its **goal**, **scope**, and **exit criteria**. Don't start the
 - Short join code per table (planned, per decision 11), and optionally invite links or QR codes
 - Bot players (the engine simulator makes this cheap)
 - Installable PWA
+- More than one server instance, if ever needed (see decision 24). This needs real design work: each table owned by one server with players routed to it, and the database's unique index becoming the deciding check on table names, with a failed save rejecting the request instead of only being logged.
 
 ---
 
@@ -261,30 +267,31 @@ Each phase lists its **goal**, **scope**, and **exit criteria**. Don't start the
 
 These were open questions in the first draft. They are now settled and are reflected in §3 and §4.
 
-| #   | Topic                                      | Decision                                                                                                                                                        |
-| --- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Stock runs out                             | Shuffle the discard pile, except its top card, into a new face-down stock.                                                                                      |
-| 2   | Dealt a 31                                 | Check for Scit Scat immediately after the deal. If several players are dealt 31, they tie: none of them pays, and everyone else pays.                           |
-| 3   | Scit Scat after a knock                    | Still applies, and the round ends immediately.                                                                                                                  |
-| 4   | Scit Scat when the others are all on Grace | The Scit Scat player eliminates everyone else and wins.                                                                                                         |
-| 5   | Knock timing                               | Allowed on any turn, including a player's first.                                                                                                                |
-| 6   | Who deals                                  | Dealing is the dealer's only special action. For each new round, the next active player clockwise from the previous dealer becomes dealer and presses **Deal**. |
-| 7   | Cancel mid-game                            | The game ends immediately with no winner.                                                                                                                       |
-| 8   | Admins playing                             | Admins normally play at the table they created. An admin may have only one active table at a time.                                                              |
-| 9   | Concurrent tables                          | Each user can be in only one game at a time.                                                                                                                    |
-| 10  | Minimum players                            | 2 players are needed to start a game.                                                                                                                           |
-| 11  | Table names                                | Joining by name is fine for now. A short join code will be added later (see Phase 8+).                                                                          |
-| 12  | Unfinished "Let's make" line               | Not relevant; it is being removed from `initial-goals.md`.                                                                                                      |
-| 13  | Absent dealer                              | Automatic deal after a 30-second timeout.                                                                                                                       |
-| 14  | Everyone dealt 31                          | The round doesn't count, and the deal passes to the next player (updated; originally the same dealer redealt).                                                  |
-| 15  | Creator seating                            | The table creator is seated automatically. An admin may have only one active table at a time.                                                                   |
-| 16  | Admin out of the game                      | The admin keeps watching and can cancel or kick for the whole game.                                                                                             |
-| 17  | After a game ends                          | There is no "Play again" button. Players create a new table, and can reuse the name.                                                                            |
-| 18  | Leaving                                    | Players can leave at any time. Before play starts they are just removed; during play, leaving works like resigning, causing as little disruption as possible.   |
-| 19  | Seating order                              | Seats are shuffled when play starts, which randomizes the play order and the first dealer.                                                                      |
-| 20  | Kicked or resigning mid-turn               | All of the player's cards (4, if they had drawn) go to the bottom of the discard pile, and play moves to the next player.                                       |
-| 21  | Idle or disconnected player on their turn  | No turn timer. The table shows "Waiting for X (disconnected)", and the admin can kick them.                                                                     |
-| 22  | Dealer after a Grace-tie do-over           | The deal passes to the next player as usual.                                                                                                                    |
-| 23  | The host leaving mid-game                  | Not allowed: nobody else could cancel or remove players. The host resigns (keeping control, decision 16) or cancels instead. Chosen in Phase 5.                 |
+| #   | Topic                                      | Decision                                                                                                                                                                          |
+| --- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Stock runs out                             | Shuffle the discard pile, except its top card, into a new face-down stock.                                                                                                        |
+| 2   | Dealt a 31                                 | Check for Scit Scat immediately after the deal. If several players are dealt 31, they tie: none of them pays, and everyone else pays.                                             |
+| 3   | Scit Scat after a knock                    | Still applies, and the round ends immediately.                                                                                                                                    |
+| 4   | Scit Scat when the others are all on Grace | The Scit Scat player eliminates everyone else and wins.                                                                                                                           |
+| 5   | Knock timing                               | Allowed on any turn, including a player's first.                                                                                                                                  |
+| 6   | Who deals                                  | Dealing is the dealer's only special action. For each new round, the next active player clockwise from the previous dealer becomes dealer and presses **Deal**.                   |
+| 7   | Cancel mid-game                            | The game ends immediately with no winner.                                                                                                                                         |
+| 8   | Admins playing                             | Admins normally play at the table they created. An admin may have only one active table at a time.                                                                                |
+| 9   | Concurrent tables                          | Each user can be in only one game at a time.                                                                                                                                      |
+| 10  | Minimum players                            | 2 players are needed to start a game.                                                                                                                                             |
+| 11  | Table names                                | Joining by name is fine for now. A short join code will be added later (see Phase 8+).                                                                                            |
+| 12  | Unfinished "Let's make" line               | Not relevant; it is being removed from `initial-goals.md`.                                                                                                                        |
+| 13  | Absent dealer                              | Automatic deal after a 30-second timeout.                                                                                                                                         |
+| 14  | Everyone dealt 31                          | The round doesn't count, and the deal passes to the next player (updated; originally the same dealer redealt).                                                                    |
+| 15  | Creator seating                            | The table creator is seated automatically. An admin may have only one active table at a time.                                                                                     |
+| 16  | Admin out of the game                      | The admin keeps watching and can cancel or kick for the whole game.                                                                                                               |
+| 17  | After a game ends                          | There is no "Play again" button. Players create a new table, and can reuse the name.                                                                                              |
+| 18  | Leaving                                    | Players can leave at any time. Before play starts they are just removed; during play, leaving works like resigning, causing as little disruption as possible.                     |
+| 19  | Seating order                              | Seats are shuffled when play starts, which randomizes the play order and the first dealer.                                                                                        |
+| 20  | Kicked or resigning mid-turn               | All of the player's cards (4, if they had drawn) go to the bottom of the discard pile, and play moves to the next player.                                                         |
+| 21  | Idle or disconnected player on their turn  | No turn timer. The table shows "Waiting for X (disconnected)", and the admin can kick them.                                                                                       |
+| 22  | Dealer after a Grace-tie do-over           | The deal passes to the next player as usual.                                                                                                                                      |
+| 23  | The host leaving mid-game                  | Not allowed: nobody else could cancel or remove players. The host resigns (keeping control, decision 16) or cancels instead. Chosen in Phase 5.                                   |
+| 24  | How many server instances                  | Exactly one per environment: games and the table-name check live in its memory. No autoscaling, and deploys stop the old instance before starting the new one. Chosen in Phase 6. |
 
 There are no open questions. Any new ones that come up during implementation will be added here.

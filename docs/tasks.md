@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 6 is built and tested; its remaining items need a host (Phase 7) or your review of [security.md](security.md).
+**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 6 is done apart from the items that need a host (Phase 7).
 
 ---
 
@@ -287,7 +287,7 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 ### Observability and data
 
 - [x] Structured logs (pino), with no secrets or hidden cards
-- [x] Error tracking: server errors and players' browser errors go to the logs (a hosted service like Sentry can come later)
+- [x] Error tracking: server errors and players' browser errors go to the logs (a hosted log service with alerts is a Phase 7 task)
 - [x] Separate health and readiness endpoints
 - [ ] Automated Postgres backups (Phase 7: the host's managed Postgres)
 - [ ] Migration step in the deploy pipeline (Phase 7)
@@ -298,7 +298,7 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Exit criteria
 
-- [ ] Security checklist completed and reviewed ([security.md](security.md) is complete; needs your review)
+- [x] Security checklist completed and reviewed ([security.md](security.md); reviewed 2026-12-05, accepted items agreed)
 - [ ] Full e2e suite green in staging (Phase 7; green locally against the production build with `pnpm e2e:built`)
 
 ---
@@ -307,11 +307,13 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 - [ ] Choose a host (Fly.io or Render recommended)
 - [ ] Multi-stage Dockerfile running as a non-root user; the server serves the built web app
+- [ ] Exactly one server instance per environment (decision 24): autoscaling off, and deploys stop the old instance before starting the new one (no side-by-side "zero-downtime" overlap)
 - [ ] Staging and production environments, with separate databases and Google OAuth clients
 - [ ] Deploy pipeline: merging to `main` deploys to staging; a tagged release deploys to production; migrations run first
 - [ ] Custom domain and TLS
 - [ ] Google OAuth consent screen and redirect URIs for production
 - [ ] Runbook: deploy, roll back, restore from a backup, rotate secrets
+- [ ] Review error tracking now that hosting exists: send logs (server errors and players' browser errors) to a log service with alerts, so problems reach us instead of waiting in the logs
 
 ### Exit criteria
 
@@ -329,3 +331,4 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 - [ ] Game history and per-player stats
 - [ ] Bot players
 - [ ] Installable PWA
+- [ ] More than one server instance (needs design work first; see decision 24)

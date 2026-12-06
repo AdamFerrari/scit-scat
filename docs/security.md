@@ -2,7 +2,7 @@
 
 The Phase 6 review of how the app protects players, their accounts, and the fairness of the game. Each item says what's in place and where it's tested. Items marked **Phase 7** depend on choosing a host.
 
-Last reviewed: 2026-12-05, at the end of Phase 6.
+Last reviewed: 2026-12-05, at the end of Phase 6 (reviewed and agreed, including the accepted items below).
 
 ## Fair play: nobody sees hidden cards
 
@@ -72,4 +72,4 @@ Last reviewed: 2026-12-05, at the end of Phase 6.
 
 - **drizzle-kit's bundled esbuild** has a moderate advisory about its development server. It's a dev tool, we never run esbuild's server, and it never ships. Reported by CI, not blocking.
 - **`ws` override**: socket.io-client pins a `ws` with a high-severity advisory, so `pnpm-workspace.yaml` overrides it to a patched version. Remove the override when socket.io-client updates.
-- **Error tracking** goes to the server logs rather than a service like Sentry, to keep player data out of third parties. A hosted service can be added later if the logs prove hard to watch.
+- **Error tracking** goes to the server logs for now. Once hosting is set up (Phase 7), the logs go to a log service with alerts, so errors reach us without anyone watching the logs.
