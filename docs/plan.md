@@ -285,5 +285,6 @@ These were open questions in the first draft. They are now settled and are refle
 | 20  | Kicked or resigning mid-turn               | All of the player's cards (4, if they had drawn) go to the bottom of the discard pile, and play moves to the next player.                                       |
 | 21  | Idle or disconnected player on their turn  | No turn timer. The table shows "Waiting for X (disconnected)", and the admin can kick them.                                                                     |
 | 22  | Dealer after a Grace-tie do-over           | The deal passes to the next player as usual.                                                                                                                    |
+| 23  | The host leaving mid-game                  | Not allowed: nobody else could cancel or remove players. The host resigns (keeping control, decision 16) or cancels instead. Chosen in Phase 5.                 |
 
 There are no open questions. Any new ones that come up during implementation will be added here.

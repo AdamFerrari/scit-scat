@@ -191,3 +191,31 @@ describe('presence', () => {
     expect(tab.state?.youAreCreator).toBe(true);
   });
 });
+
+describe('rate limits', () => {
+  it('a user who sends too many table requests is told to slow down', async () => {
+    await server.close();
+    server = await startServer({ RATE_LIMIT_TABLE: '3' });
+    const ann = await connect('Ann');
+    for (let i = 0; i < 3; i++) {
+      expect(await ann.fails('table:join', { name: 'Nope' })).toBe('TABLE_NOT_FOUND');
+    }
+    expect(await ann.fails('table:join', { name: 'Nope' })).toBe('RATE_LIMITED');
+    // Other users have their own allowance.
+    const bob = await connect('Bob');
+    expect(await bob.fails('table:join', { name: 'Nope' })).toBe('TABLE_NOT_FOUND');
+  });
+
+  it('limits game moves too, per user across all their tabs', async () => {
+    await server.close();
+    server = await startServer({ RATE_LIMIT_MOVES: '2' });
+    const { host, clients: all } = await table(2);
+    const tab = await Client.connect(server, host.name, { cookie: host.cookie, id: host.id });
+    clients.push(tab);
+    const payload = { version: 99, move: { type: 'deal' } };
+    expect(await host.fails('game:action', payload)).toBe('GAME_NOT_STARTED');
+    expect(await tab.fails('game:action', payload)).toBe('GAME_NOT_STARTED');
+    expect(await host.fails('game:action', payload)).toBe('RATE_LIMITED');
+    expect(await all[1]!.fails('game:action', payload)).toBe('GAME_NOT_STARTED');
+  });
+});

@@ -194,10 +194,15 @@ export class TableService {
 
   /**
    * Leave the table. In the lobby you're simply removed (decision 18); if you created the table,
-   * it's cancelled. During play you resign first, then leave.
+   * it's cancelled. During play you resign first, then leave. The host can't walk away from a game
+   * in progress, since nobody else could cancel it or remove players: they resign (and keep
+   * control, decision 16) or cancel the game instead.
    */
   async leave(user: Actor): Promise<void> {
     const table = this.requireTable(user);
+    if (table.status === 'playing' && table.creatorId === user.id) {
+      fail('HOST_MUST_STAY', 'As the host, resign or cancel the game instead of leaving');
+    }
     if (table.status === 'lobby' && table.creatorId === user.id) {
       this.closeLobby(table);
     } else if (table.status === 'playing' && this.isActivePlayer(table, user.id)) {

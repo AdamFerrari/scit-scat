@@ -359,6 +359,18 @@ summary:focus-visible {
   max-width: none;
 }
 
+/* Waiting for a disconnected player: sits in the game, not stuck to the top. */
+.away {
+  position: static;
+  width: 100%;
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .notice {
   padding: 0.6rem 0.9rem;
   border-radius: var(--radius);

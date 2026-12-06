@@ -1,28 +1,7 @@
-import { type Browser, expect, type Page, test } from '@playwright/test';
-
-/** Set SCREENSHOT_DIR to save screenshots of each stage (handy for reviewing the UI). */
-async function snap(page: Page, name: string): Promise<void> {
-  const dir = process.env.SCREENSHOT_DIR;
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-}
-
-async function newPlayer(browser: Browser, name: string, admin = false): Promise<Page> {
-  const context = await browser.newContext(test.info().project.use);
-  const page = await context.newPage();
-  await page.goto('/');
-  await expect(page.getByLabel('Your name')).toBeVisible();
-  if (name.startsWith('Pat')) await snap(page, '0-login');
-  await page.getByLabel('Your name').fill(name);
-  if (admin) await page.getByLabel('Admin (can host tables)').check();
-  await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('heading', { name: 'Join a table' })).toBeVisible();
-  return page;
-}
+import { expect, type Page, test } from '@playwright/test';
+import { CARD_NAME, hand, newPlayer, snap, takeUnplayed } from './helpers.ts';
 
 const results = (page: Page) => page.getByRole('region', { name: 'Round results' });
-const takeUnplayed = (page: Page) => page.getByRole('button', { name: 'Take unplayed' });
-const CARD_NAME = / of (spades|hearts|diamonds|clubs)$/;
-const hand = (page: Page) => page.getByRole('region', { name: 'Your hand' });
 
 /** Wait until it's somebody's turn (or the round is over) and return whose. */
 async function nextTurn(pages: Page[]): Promise<Page | 'roundOver'> {

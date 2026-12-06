@@ -79,13 +79,13 @@ export function Lobby({ table }: { table: TableState }) {
             </ConfirmButton>
           </>
         ) : (
-          <button
-            type="button"
-            className="button button--secondary"
-            onClick={() => void connection.leave()}
+          <ConfirmButton
+            question="Leave this table?"
+            confirmLabel="Leave"
+            onConfirm={() => void connection.leave()}
           >
             Leave table
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </main>

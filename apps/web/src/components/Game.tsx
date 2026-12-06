@@ -1,6 +1,7 @@
 import type { TableState } from '@scit-scat/protocol';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { ActionFeed } from './ActionFeed.tsx';
+import { AwayBanner } from './AwayBanner.tsx';
 import { DealPrompt } from './DealPrompt.tsx';
 import { GameOver } from './GameOver.tsx';
 import { Piles } from './Piles.tsx';
@@ -44,6 +45,8 @@ export function Game({ table }: { table: TableState }) {
       </header>
 
       <Seats game={game} members={table.members} meId={me.id} />
+
+      <AwayBanner table={table} game={game} />
 
       {knocker && (
         <p className="banner banner--knock" role="status">

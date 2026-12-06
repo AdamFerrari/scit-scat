@@ -18,6 +18,7 @@ import type { UserRepository } from '../auth/users.ts';
 import type { Config } from '../config.ts';
 import type { TableStore } from '../tables/store.ts';
 import { AppError, type TableChange, TableService } from '../tables/table-service.ts';
+import { RateLimiter } from './rate-limit.ts';
 
 interface SocketData {
   user: User;
@@ -52,6 +53,17 @@ export function attachRealtime(
       callback(null, sameOrigin(req.headers.origin, req.headers.host));
     },
   });
+
+  // Per-user limits, shared across a user's tabs. Generous for people, tight for scripts.
+  const limits = {
+    move: new RateLimiter(config.RATE_LIMIT_MOVES, 10_000),
+    table: new RateLimiter(config.RATE_LIMIT_TABLE, 60_000),
+  };
+  const pruner = setInterval(() => {
+    limits.move.prune();
+    limits.table.prune();
+  }, 60_000);
+  pruner.unref();
 
   /** Open sockets per user (a user may have several tabs open). */
   const sockets = new Map<string, Set<GameSocket>>();
@@ -117,54 +129,65 @@ export function attachRealtime(
       }
     });
 
-    handle(socket, 'table:create', CreateTableRequest, async (u, req) => {
+    handle(socket, 'table:create', limits.table, CreateTableRequest, async (u, req) => {
       // Re-read the user so a promotion to admin takes effect without signing in again.
       const fresh = (await deps.users.byId(u.id)) ?? u;
       await tables.create(fresh, req.name);
       return {};
     });
-    handle(socket, 'table:join', JoinTableRequest, async (u, req) => {
+    handle(socket, 'table:join', limits.table, JoinTableRequest, async (u, req) => {
       await tables.join(u, req.name);
       return {};
     });
-    handle(socket, 'table:leave', EmptyRequest, async (u) => {
+    handle(socket, 'table:leave', limits.table, EmptyRequest, async (u) => {
       await tables.leave(u);
       return {};
     });
-    handle(socket, 'game:resign', EmptyRequest, async (u) => {
+    handle(socket, 'game:resign', limits.table, EmptyRequest, async (u) => {
       await tables.resign(u);
       return {};
     });
-    handle(socket, 'table:start', EmptyRequest, async (u) => {
+    handle(socket, 'table:start', limits.table, EmptyRequest, async (u) => {
       await tables.start(u);
       return {};
     });
-    handle(socket, 'table:cancel', EmptyRequest, async (u) => {
+    handle(socket, 'table:cancel', limits.table, EmptyRequest, async (u) => {
       await tables.cancel(u);
       return {};
     });
-    handle(socket, 'table:kick', KickRequest, async (u, req) => {
+    handle(socket, 'table:kick', limits.table, KickRequest, async (u, req) => {
       await tables.kick(u, req.playerId);
       return {};
     });
-    handle(socket, 'game:action', GameActionRequest, async (u, req) => ({
+    handle(socket, 'game:action', limits.move, GameActionRequest, async (u, req) => ({
       version: await tables.move(u, req.version, req.move),
     }));
   });
 
   /**
-   * Register a request handler: validate the payload, run it, and answer through the ack.
-   * Requests without an ack callback are ignored.
+   * Register a request handler: check the rate limit, validate the payload, run it, and answer
+   * through the ack. Requests without an ack callback are ignored.
    */
   function handle<S extends z.ZodType>(
     socket: GameSocket,
     event: keyof ClientToServerEvents,
+    limiter: RateLimiter,
     schema: S,
     run: (user: User, request: z.output<S>) => Promise<object>,
   ): void {
     const listener = async (payload: unknown, ack: unknown) => {
       if (typeof ack !== 'function') return;
       const reply = ack as (result: AckResult) => void;
+      if (!limiter.take(socket.data.user.id)) {
+        reply({
+          ok: false,
+          error: {
+            code: 'RATE_LIMITED',
+            message: 'Too many requests. Wait a moment and try again.',
+          },
+        });
+        return;
+      }
       const parsed = schema.safeParse(payload);
       if (!parsed.success) {
         reply({
@@ -191,6 +214,7 @@ export function attachRealtime(
   }
 
   app.addHook('preClose', async () => {
+    clearInterval(pruner);
     io.disconnectSockets(true);
     io.engine.close();
     await tables.close();

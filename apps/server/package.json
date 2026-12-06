@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate-cli.ts",
     "db:generate": "drizzle-kit generate",
+    "db:reset-dev": "node --env-file-if-exists=../../.env src/db/reset-dev-cli.ts",
     "db:reset-test": "node src/test/reset-cli.ts"
   },
   "dependencies": {

@@ -3,8 +3,10 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameView, PlayerSummary, YourView } from '@scit-scat/engine';
+import type { TableState } from '@scit-scat/protocol';
 import type { GameConnection, Snapshot } from '../store/connection.ts';
 import { ConnectionContext } from '../store/context.tsx';
+import { AwayBanner } from './AwayBanner.tsx';
 import { Card } from './Card.tsx';
 import { Piles } from './Piles.tsx';
 import { RoundResults } from './RoundResults.tsx';
@@ -12,6 +14,14 @@ import { Seats } from './Seats.tsx';
 import { YourHand } from './YourHand.tsx';
 
 afterEach(cleanup);
+
+// jsdom doesn't implement <dialog>'s methods.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  this.open = false;
+};
 
 const player = (id: string, name: string, extra: Partial<PlayerSummary> = {}): PlayerSummary => ({
   id,
@@ -71,6 +81,7 @@ function withConnection(ui: React.ReactNode) {
     drawStock: vi.fn(),
     knock: vi.fn(),
     discard: vi.fn(),
+    kick: vi.fn(),
   };
   render(
     <ConnectionContext.Provider value={connection as unknown as GameConnection}>
@@ -254,5 +265,40 @@ describe('RoundResults', () => {
     expect(rows[1]?.textContent).toContain('−1 chip');
     expect(rows[2]?.textContent).toContain('Out');
     expect(rows[2]?.className).toContain('results__row--lost');
+  });
+});
+
+describe('AwayBanner (decision 21)', () => {
+  const table = (bobConnected: boolean, youAreCreator = false) =>
+    ({
+      youAreCreator,
+      members: [
+        { id: 'me', name: 'Me', connected: true },
+        { id: 'bob', name: 'Bob', connected: bobConnected },
+      ],
+    }) as TableState;
+
+  it('says who play is waiting for when they are disconnected', () => {
+    withConnection(<AwayBanner table={table(false)} game={view({})} />);
+    expect(screen.getByRole('status').textContent).toContain('Waiting for Bob (disconnected)');
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+
+  it('shows nothing while they are connected', () => {
+    withConnection(<AwayBanner table={table(true)} game={view({})} />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('shows nothing between rounds (the auto-deal covers an absent dealer)', () => {
+    withConnection(<AwayBanner table={table(false)} game={view({}, { phase: 'awaitingDeal' })} />);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('lets the host remove them, after confirming', async () => {
+    const connection = withConnection(<AwayBanner table={table(false, true)} game={view({})} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(connection.kick).not.toHaveBeenCalled();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove', hidden: true }).at(-1)!);
+    expect(connection.kick).toHaveBeenCalledWith('bob');
   });
 });

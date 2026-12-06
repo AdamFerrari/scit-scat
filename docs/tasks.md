@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–3 are done. Phase 4 is built and tested; Google sign-in needs an OAuth client from Google Cloud Console.
+**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin.
 
 ---
 
@@ -201,7 +201,7 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Auth
 
-- [ ] Google OAuth client created in Google Cloud Console and its id and secret added to `.env` (needs you; see README)
+- [x] Google OAuth client created in Google Cloud Console and its id and secret added to `.env` (needs you; see README)
 - [x] Google sign-in (authorization code flow with PKCE, state and nonce); requires `email_verified`; tested against a fake Google
 - [x] Create or update the user on login; server-side session in an httpOnly, SameSite=Lax cookie (Secure over https); only a hash of the token is stored
 - [x] Logout and session expiry (`SESSION_DAYS`, default 30); a new session on every login
@@ -236,35 +236,35 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Admin
 
-- [ ] "My Table" panel: status, joined players, Start, Cancel, and Kick
-- [ ] The creator is seated automatically (decision 15)
-- [ ] Block creating a second active table
-- [ ] Admin controls stay available after the admin is eliminated or resigns (decision 16)
-- [ ] Table names can be reused once the old table has finished or been cancelled (decision 17)
+- [x] "My Table" panel: status, joined players, Start, Cancel, and Kick
+- [x] The creator is seated automatically (decision 15)
+- [x] Block creating a second active table
+- [x] Admin controls stay available after the admin is eliminated or resigns (decision 16)
+- [x] Table names can be reused once the old table has finished or been cancelled (decision 17)
 
 ### Joining and leaving
 
-- [ ] Block joining once play starts, with a clear error
-- [ ] Enforce 2–8 players; Start needs at least 2
-- [ ] Clear error when a user tries to join a second active table
-- [ ] Leave or resign at any time, with a confirmation dialog (decision 18)
-- [ ] Kick works at any point in the game
+- [x] Block joining once play starts, with a clear error
+- [x] Enforce 2–8 players; Start needs at least 2
+- [x] Clear error when a user tries to join a second active table
+- [x] Leave or resign at any time, with a confirmation dialog (decision 18); the host resigns or cancels instead of leaving mid-game (decision 23)
+- [x] Kick works at any point in the game
 
 ### Connection handling
 
-- [ ] Reconnecting after a refresh or a network drop puts you back in your seat
-- [ ] Connected/disconnected indicator on every seat
-- [ ] "Waiting for X (disconnected)" when it's a disconnected player's turn (decision 21)
-- [ ] Eliminated and resigned players stay on as spectators
+- [x] Reconnecting after a refresh or a network drop puts you back in your seat
+- [x] Connected/disconnected indicator on every seat
+- [x] "Waiting for X (disconnected)" when it's a disconnected player's turn (decision 21)
+- [x] Eliminated and resigned players stay on as spectators
 
 ### Errors and limits
 
-- [ ] Rate limits on joins and game actions
-- [ ] Friendly errors: table not found, table full, game already started
+- [x] Rate limits on joins and game actions (per user, across tabs: `RATE_LIMIT_TABLE`, `RATE_LIMIT_MOVES`)
+- [x] Friendly errors: table not found, table full, game already started
 
 ### Exit criteria
 
-- [ ] Playwright suite covers create, join, start, play, kick, resign, reconnect, cancel, and win
+- [x] Playwright suite covers create, join, start, play, kick, resign, reconnect, cancel, and win
 
 ---
 

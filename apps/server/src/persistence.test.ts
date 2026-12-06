@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clearDatabase } from './db/reset.ts';
 import { resetDatabase, TEST_DATABASE_URL } from './test/database.ts';
 import { Client, startGame, startServer, tableOf, type TestServer } from './test/harness.ts';
 
@@ -140,5 +141,35 @@ describe('restarting the server', () => {
     await host.ok('table:cancel');
     const again = await restart(players);
     expect(again.every((c) => c.state === null)).toBe(true);
+  });
+});
+
+describe('clearing the database (db:reset-dev)', () => {
+  it('with keepUsers, removes tables and games but keeps accounts and sign-ins', async () => {
+    server = await startServer();
+    const { host, clients: players } = await tableOf(server, 2);
+    clients.push(...players);
+    await startGame(host, players);
+    await server.close();
+    server = null;
+
+    await clearDatabase(TEST_DATABASE_URL, { keepUsers: true });
+    for (const t of ['tables', 'table_players', 'games', 'game_events']) {
+      expect(await query(`select * from ${t}`), t).toHaveLength(0);
+    }
+    expect(await query('select * from users')).toHaveLength(2);
+    expect(await query('select * from sessions')).toHaveLength(2);
+
+    // Everyone is still signed in, and no longer at a table.
+    server = await startServer();
+    const again = await Client.connect(server, host.name, { cookie: host.cookie, id: host.id });
+    clients.push(again);
+    expect(again.state).toBeNull();
+
+    await server.close();
+    server = null;
+    await clearDatabase(TEST_DATABASE_URL);
+    expect(await query('select * from users')).toHaveLength(0);
+    expect(await query('select * from sessions')).toHaveLength(0);
   });
 });

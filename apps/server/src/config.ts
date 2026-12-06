@@ -30,6 +30,10 @@ const Env = z
     SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     /** How long the dealer has to press Deal before the server deals for them (decision 13). */
     AUTO_DEAL_MS: z.coerce.number().int().min(10).default(30_000),
+    /** Game moves each user may make per 10 seconds (in bursts, or steadily). 0 turns it off. */
+    RATE_LIMIT_MOVES: z.coerce.number().int().min(0).default(30),
+    /** Table requests (create, join, leave, start, kick…) each user may make per minute. */
+    RATE_LIMIT_TABLE: z.coerce.number().int().min(0).default(20),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;

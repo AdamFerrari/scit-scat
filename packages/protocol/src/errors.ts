@@ -17,7 +17,9 @@ export type AppErrorCode =
   | 'GAME_NOT_STARTED'
   | 'NOT_A_PLAYER'
   | 'CANNOT_KICK_SELF'
+  | 'HOST_MUST_STAY'
   | 'STALE_STATE'
+  | 'RATE_LIMITED'
   | 'INTERNAL';
 
 export type ErrorCode = AppErrorCode | EngineErrorCode;

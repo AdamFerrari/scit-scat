@@ -40,6 +40,10 @@ type RequestName = keyof ClientToServerEvents;
 /** Errors the user doesn't need to hear about. */
 const SILENT_ERRORS = new Set(['STALE_STATE']);
 
+export const REQUEST_TIMEOUT_MS = 10_000;
+export const OFFLINE = "You're offline. Wait for the connection to come back, then try again.";
+export const NO_ANSWER = "The server didn't answer. Check your connection and try again.";
+
 /**
  * The browser's connection to the game server. Holds the latest state pushed by the server and
  * exposes it as immutable snapshots for React (`useSyncExternalStore`).
@@ -146,18 +150,29 @@ export class GameConnection {
    * success; failures are also shown as the current error.
    */
   private request(event: RequestName, payload: object): Promise<string | null> {
+    const failed = (message: string) => {
+      this.update({ busy: false, error: message });
+      return message;
+    };
+    // Don't queue requests while offline: by the time we're back, the game will have moved on.
+    if (!this.socket.connected) return Promise.resolve(failed(OFFLINE));
     this.update({ busy: true, error: null });
     return new Promise((resolve) => {
-      const emit = this.socket.emit as (e: string, p: object, ack: (r: AckResult) => void) => void;
-      emit.call(this.socket, event, payload, (result) => {
-        if (result.ok) {
+      const socket = this.socket.timeout(REQUEST_TIMEOUT_MS);
+      const emit = socket.emit as (
+        e: string,
+        p: object,
+        ack: (err: Error | null, r: AckResult) => void,
+      ) => void;
+      emit.call(socket, event, payload, (err, result) => {
+        if (err) resolve(failed(NO_ANSWER));
+        else if (result.ok) {
           this.update({ busy: false });
           resolve(null);
-        } else {
-          const silent = SILENT_ERRORS.has(result.error.code);
-          this.update({ busy: false, error: silent ? null : result.error.message });
+        } else if (SILENT_ERRORS.has(result.error.code)) {
+          this.update({ busy: false });
           resolve(result.error.message);
-        }
+        } else resolve(failed(result.error.message));
       });
     });
   }
