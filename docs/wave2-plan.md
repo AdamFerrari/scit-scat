@@ -141,7 +141,7 @@ Added after W2 shipped, from goal 4, and **released before W3** because it's sma
 - [x] Privacy policy: "Chat messages" in what we collect, and how long they're kept
 - [x] Server, web and browser tests, including the log audit
 - [x] Instructions page gains the chat line
-- [ ] Released and deployed
+- [x] Released and deployed (v1.4.0)
 
 ### W4: Scit Scat on the draw (released before W3)
 

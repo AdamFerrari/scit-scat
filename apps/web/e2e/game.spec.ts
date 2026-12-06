@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   CARD_NAME,
-  expectNoPageErrors,
+  finish,
   hand,
   isYourTurn,
   newPlayer,
@@ -10,7 +10,7 @@ import {
   unique,
 } from './helpers.ts';
 
-test.afterEach(expectNoPageErrors);
+test.afterEach(finish);
 
 const results = (page: Page) => page.getByRole('region', { name: 'Round results' });
 
@@ -113,14 +113,14 @@ test('three players on phones create a table, deal, and play a round', async ({ 
 });
 
 test('players without admin rights can only join tables', async ({ browser }) => {
-  const page = await newPlayer(browser, `Pat ${test.info().project.name}`);
+  const page = await newPlayer(browser, unique('Pat'));
   await expect(page.getByRole('heading', { name: 'Host a new table' })).toHaveCount(0);
   await expect(page.getByText('Ask an admin for the name of a table to join.')).toBeVisible();
   await snap(page, '0-player-home');
 });
 
 test('joining a table that does not exist shows a clear error', async ({ browser }) => {
-  const page = await newPlayer(browser, `Dee ${test.info().project.name}`);
+  const page = await newPlayer(browser, unique('Dee'));
   await page.getByLabel('Table name', { exact: true }).fill('No Such Table');
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('alert').first()).toContainText('No table called "No Such Table"');

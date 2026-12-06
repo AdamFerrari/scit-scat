@@ -7,19 +7,23 @@ export async function snap(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Names must be unique per project (and per repeat, with --repeat-each), since every run shares
- * one database and a user can only be at one active table.
+ * Names must be unique per project, repeat (--repeat-each) and retry, since they all share one
+ * database and a user can only be at one active table.
  */
 export const unique = (name: string) => {
-  const { project, repeatEachIndex } = test.info();
-  return `${name}${project.name === 'phone' ? '' : ' S'}${repeatEachIndex ? ` ${repeatEachIndex}` : ''}`;
+  const { project, repeatEachIndex, retry } = test.info();
+  return `${name}${project.name === 'phone' ? '' : ' S'}${repeatEachIndex ? ` ${repeatEachIndex}` : ''}${retry ? ` R${retry}` : ''}`;
 };
 
 /** Uncaught errors and CSP violations seen on any page during the current test. */
 const problems: string[] = [];
 
-/** Fail the test if any page hit an uncaught error or a content security policy violation. */
-export function expectNoPageErrors(): void {
+/**
+ * After each test: close every browser it opened, and fail it if any page hit an uncaught error
+ * or a content security policy violation.
+ */
+export async function finish({ browser }: { browser: Browser }): Promise<void> {
+  await Promise.all(browser.contexts().map((context) => context.close()));
   const found = problems.splice(0);
   expect(found, 'page errors or CSP violations').toEqual([]);
 }

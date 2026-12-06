@@ -12,13 +12,7 @@ import type {
 } from '@scit-scat/protocol';
 import { type BuildOptions, buildApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
-import { TEST_DATABASE_URL } from './database.ts';
-
-/**
- * Every test server shuffles the same way, so tests see the same hands on every run. With random
- * hands, a Scit Scat now and then ends a round before a test has made its move.
- */
-const SEED = Number(process.env.TEST_SEED ?? 1);
+import { TEST_DATABASE_URL, TEST_SEED } from './database.ts';
 
 export interface TestServer {
   url: string;
@@ -43,7 +37,7 @@ export async function startServer(
       RATE_LIMIT_HTTP: '10000',
       ...env,
     }),
-    { rng: seededRng(SEED), ...options },
+    { rng: seededRng(TEST_SEED), ...options },
   );
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address() as AddressInfo;

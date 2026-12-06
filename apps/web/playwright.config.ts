@@ -27,8 +27,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // Start from an empty, up-to-date test database.
-      command: 'node src/test/reset-cli.ts && node src/index.ts',
+      // Starts from an empty, up-to-date test database, with a fixed shuffle.
+      command: 'node src/test/serve-cli.ts',
       cwd: '../server',
       env: {
         NODE_ENV: 'test',

@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   CARD_NAME,
-  expectNoPageErrors,
+  finish,
   findPage,
   fromMenu,
   hand,
@@ -13,7 +13,7 @@ import {
   unique,
 } from './helpers.ts';
 
-test.afterEach(expectNoPageErrors);
+test.afterEach(finish);
 
 // Each test uses its own player names: a user can only be at one active table at a time.
 
