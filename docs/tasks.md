@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Live at https://scit-scat.com since 2026-12-06. Phases 0–3, 5 and 6 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 7 is done apart from reviewing error alerting.
+**Status:** Live at https://scit-scat.com since 2026-12-06. Phases 0–6 are done. Phase 7 is done apart from reviewing error alerting.
 
 ---
 
@@ -226,7 +226,7 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Exit criteria
 
-- [ ] Google login works; the owner promotes a second account to admin (needs the Google OAuth client)
+- [x] Google login works; the owner promotes a second account to admin (checked in production, 2026-12-06)
 - [x] That admin creates a table that a plain player joins (automated tests, with dev login)
 - [x] Restarting the server mid-game resumes the game where it left off (automated test)
 
