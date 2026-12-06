@@ -3,6 +3,7 @@ import { io, type Socket } from 'socket.io-client';
 import { type Card, type GameEvent, type GameView, seededRng } from '@scit-scat/engine';
 import type {
   AckResult,
+  ChatMessage,
   ClientToServerEvents,
   DepartureReason,
   ErrorCode,
@@ -80,6 +81,9 @@ export class Client {
   readonly states: (TableState | null)[] = [];
   readonly events: GameEvent[] = [];
   readonly departures: DepartureReason[] = [];
+  /** Chat received live, and the history sent on joining or connecting. */
+  readonly chat: ChatMessage[] = [];
+  history: ChatMessage[] | null = null;
   private waiters: (() => void)[] = [];
 
   private constructor(name: string, id: string, cookie: string, socket: ClientSocket) {
@@ -91,6 +95,14 @@ export class Client {
       this.state = state;
       this.states.push(state);
       if (departure) this.departures.push(departure);
+      this.notify();
+    });
+    socket.on('chat:message', (message) => {
+      this.chat.push(message);
+      this.notify();
+    });
+    socket.on('chat:history', ({ messages }) => {
+      this.history = messages;
       this.notify();
     });
     socket.on('game:events', ({ events }) => {

@@ -50,6 +50,30 @@ export type EmptyRequest = z.input<typeof EmptyRequest>;
 export const KickRequest = z.object({ playerId: z.string().min(1).max(64) }).strict();
 export type KickRequest = z.input<typeof KickRequest>;
 
+export const MAX_CHAT_LENGTH = 200;
+
+/**
+ * A chat message. Emoji are fine, including ones built from several characters, so unlike names
+ * this allows joiners; it refuses control characters and the marks that reverse text direction.
+ */
+export const ChatText = z
+  .string()
+  .transform(tidy)
+  .pipe(
+    z
+      .string()
+      .min(1, 'Type a message')
+      .max(MAX_CHAT_LENGTH, `Messages can be at most ${MAX_CHAT_LENGTH} characters`)
+      .regex(
+        /^[^\p{Cc}\p{Cs}\u202A-\u202E\u2066-\u2069]*$/u,
+        "That message has characters that can't be sent",
+      )
+      .regex(/[\p{L}\p{N}\p{P}\p{S}]/u, 'Type a message'),
+  );
+
+export const ChatRequest = z.object({ text: ChatText }).strict();
+export type ChatRequest = z.input<typeof ChatRequest>;
+
 export const GameMove = z.discriminatedUnion('type', [
   z.object({ type: z.literal('deal') }).strict(),
   z.object({ type: z.literal('drawDiscard') }).strict(),

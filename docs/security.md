@@ -12,7 +12,7 @@ Last reviewed: 2026-12-05, at the end of Phase 6 (reviewed and agreed, including
 | Each player gets a redacted view: their own hand only; others' card counts; the stock as a count                           | ✅     | engine `viewFor`; `packages/engine/src/views.test.ts`           |
 | Over real sockets, no message to any player ever contains another player's hand                                            | ✅     | `game.test.ts` "nobody sees another hand" (full 8-player games) |
 | Public game events never include a hidden card (stock draws hide the card; hands only shown at round end, as in the rules) | ✅     | engine `describe`/events; `game.test.ts`                        |
-| Logs never contain cards, hands, or the stock                                                                              | ✅     | `security.test.ts` "logs never contain…"                        |
+| Logs never contain cards, hands, the stock, or chat messages, even when a database save fails                              | ✅     | `log.ts`; `security.test.ts`, `chat.test.ts`                    |
 | Shuffles use a cryptographic RNG                                                                                           | ✅     | engine `cryptoRng`                                              |
 | Moves against an old game version are rejected (no double taps or replayed moves)                                          | ✅     | `STALE_STATE`; `game.test.ts`                                   |
 
@@ -32,15 +32,16 @@ Last reviewed: 2026-12-05, at the end of Phase 6 (reviewed and agreed, including
 
 ## Requests
 
-| Check                                                                                                             | Status | Where                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------ |
-| Every input is validated with Zod: all socket requests, HTTP bodies, route params and OAuth callback queries      | ✅     | `protocol/src/requests.ts`, `auth/routes.ts`, `auth/google.ts`, `app.ts` |
-| Request size limits: 16 KB HTTP bodies, 16 KB socket messages                                                     | ✅     | `app.ts`, `socket-server.ts`                                             |
-| CSRF: SameSite=Lax cookies, plus state-changing requests with a foreign Origin are refused                        | ✅     | `auth/routes.ts`; `auth.test.ts`, `security.test.ts`                     |
-| Socket handshake Origin allow-list (in production, exactly `PUBLIC_URL`)                                          | ✅     | `http/security.ts`; `security.test.ts`                                   |
-| Rate limits per user: game moves and table requests                                                               | ✅     | `realtime/rate-limit.ts`; `tables.test.ts`                               |
-| Rate limits per IP: all HTTP, sign-in attempts, and new socket connections                                        | ✅     | `http/security.ts`; `security.test.ts`                                   |
-| Client IPs come from X-Forwarded-For only up to `TRUST_PROXY` hops, so they can't be forged past the host's proxy | ✅     | `http/security.ts`, `app.ts`                                             |
+| Check                                                                                                             | Status | Where                                                                     |
+| ----------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------- |
+| Every input is validated with Zod: all socket requests, HTTP bodies, route params and OAuth callback queries      | ✅     | `protocol/src/requests.ts`, `auth/routes.ts`, `auth/google.ts`, `app.ts`  |
+| Request size limits: 16 KB HTTP bodies, 16 KB socket messages                                                     | ✅     | `app.ts`, `socket-server.ts`                                              |
+| CSRF: SameSite=Lax cookies, plus state-changing requests with a foreign Origin are refused                        | ✅     | `auth/routes.ts`; `auth.test.ts`, `security.test.ts`                      |
+| Socket handshake Origin allow-list (in production, exactly `PUBLIC_URL`)                                          | ✅     | `http/security.ts`; `security.test.ts`                                    |
+| Rate limits per user: game moves, table requests, and chat                                                        | ✅     | `realtime/rate-limit.ts`; `tables.test.ts`, `chat.test.ts`                |
+| Chat reaches only the people at that table, is shown as plain text, and is deleted 30 days after the table ends   | ✅     | `TableService.chat`, `ActionFeed.tsx`; `chat.test.ts`, `ChatBox.test.tsx` |
+| Rate limits per IP: all HTTP, sign-in attempts, and new socket connections                                        | ✅     | `http/security.ts`; `security.test.ts`                                    |
+| Client IPs come from X-Forwarded-For only up to `TRUST_PROXY` hops, so they can't be forged past the host's proxy | ✅     | `http/security.ts`, `app.ts`                                              |
 
 ## Browser hardening
 

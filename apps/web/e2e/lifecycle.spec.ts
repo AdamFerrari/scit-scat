@@ -174,3 +174,36 @@ test('every screen links to the instructions, in a new tab', async ({ browser })
   await expect(host.getByRole('heading', { name: 'The game was cancelled' })).toBeVisible();
   await expectHelp(host);
 });
+
+test('players chat in the lobby and the game, and a refresh keeps the conversation', async ({
+  browser,
+}) => {
+  const { pages } = await setUpTable(browser, ['Uma', 'Vic']);
+  const [uma, vic] = pages as [Page, Page];
+  const log = (page: Page) => page.getByRole('log').getByRole('listitem');
+  const say = async (page: Page, text: string) => {
+    await page.getByLabel('Chat message').fill(text);
+    await page.getByLabel('Chat message').press('Enter');
+    await expect(log(page).first()).toHaveText(`You: ${text}`);
+    await expect(page.getByLabel('Chat message')).toHaveValue('');
+  };
+
+  await say(uma, 'ready?');
+  await expect(log(vic).first()).toHaveText(`${unique('Uma')}: ready?`);
+  await snap(vic, '10-chat-lobby');
+
+  const dealer = await startGame(pages);
+  // A half-typed message survives the game moving on around it.
+  await vic.getByLabel('Chat message').fill('good l');
+  await dealer.getByRole('button', { name: 'Deal' }).click();
+  await findPage(pages, isYourTurn);
+  await expect(vic.getByLabel('Chat message')).toHaveValue('good l');
+  await say(vic, 'good luck 🍀');
+  await expect(log(uma).first()).toHaveText(`${unique('Vic')}: good luck 🍀`);
+  await snap(uma, '10-chat-game');
+
+  await uma.reload();
+  await expect(log(uma)).toHaveText([`${unique('Vic')}: good luck 🍀`, 'You: ready?']);
+  await say(uma, 'still here');
+  await expect(log(vic).first()).toHaveText(`${unique('Uma')}: still here`);
+});

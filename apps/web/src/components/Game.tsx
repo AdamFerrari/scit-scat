@@ -2,6 +2,7 @@ import type { TableState } from '@scit-scat/protocol';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { ActionFeed } from './ActionFeed.tsx';
 import { AwayBanner } from './AwayBanner.tsx';
+import { ChatBox } from './ChatBox.tsx';
 import { DealPrompt } from './DealPrompt.tsx';
 import { GameOver } from './GameOver.tsx';
 import { Piles } from './Piles.tsx';
@@ -25,6 +26,7 @@ export function Game({ table }: { table: TableState }) {
       <main className="screen">
         <TopBar />
         <GameOver table={table} />
+        <ChatBox />
         <ActionFeed feed={feed} />
       </main>
     );
@@ -75,6 +77,7 @@ export function Game({ table }: { table: TableState }) {
 
       {!betweenRounds && <YourHand key={game.version} game={game} />}
 
+      <ChatBox />
       <ActionFeed feed={feed} />
 
       {announcement && (

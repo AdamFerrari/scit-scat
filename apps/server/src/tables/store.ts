@@ -1,8 +1,13 @@
-import { and, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte, max, notInArray, sql } from 'drizzle-orm';
 import type { GameEvent, GameState } from '@scit-scat/engine';
-import type { TableStatus } from '@scit-scat/protocol';
+import type { ChatMessage, TableStatus } from '@scit-scat/protocol';
 import type { Db } from '../db/client.ts';
-import { gameEvents, games, tablePlayers, tables, users } from '../db/schema.ts';
+import { chatMessages, gameEvents, games, tablePlayers, tables, users } from '../db/schema.ts';
+
+/** How many recent messages people are sent when they join or reconnect. */
+export const CHAT_HISTORY = 50;
+/** Chat is deleted this long after its table ends. */
+export const CHAT_DAYS = 30;
 
 export interface Member {
   id: string;
@@ -31,12 +36,15 @@ export interface RestoredTable {
   members: Member[];
   game: GameState | null;
   eventCount: number;
+  /** The last CHAT_HISTORY messages, oldest first. */
+  chat: ChatMessage[];
 }
 
 export interface TableStore {
   save(snapshot: TableSnapshot): Promise<void>;
   /** Tables still in the lobby or playing. */
   loadActive(): Promise<RestoredTable[]>;
+  saveChat(tableId: string, from: Member, text: string): Promise<ChatMessage>;
 }
 
 /** Saves tables, their members, game snapshots and events to Postgres. */
@@ -145,6 +153,10 @@ export class PostgresTableStore implements TableStore {
           .groupBy(gameEvents.gameId)
       : [];
 
+    const chats = new Map(
+      await Promise.all(ids.map(async (id) => [id, await this.recentChat(id)] as const)),
+    );
+
     return rows.map((row) => {
       const game = gameRows.find((g) => g.tableId === row.id);
       const last = counts.find((c) => c.gameId === game?.id)?.last;
@@ -158,7 +170,45 @@ export class PostgresTableStore implements TableStore {
           .map((m) => ({ id: m.id, name: m.name })),
         game: game?.state ?? null,
         eventCount: last === null || last === undefined ? 0 : last + 1,
+        chat: chats.get(row.id) ?? [],
       };
     });
+  }
+
+  async saveChat(tableId: string, from: Member, text: string): Promise<ChatMessage> {
+    const [row] = await this.db
+      .insert(chatMessages)
+      .values({ tableId, userId: from.id, text })
+      .returning({ id: chatMessages.id, at: chatMessages.createdAt });
+    if (!row) throw new Error('chat insert returned nothing');
+    return { id: row.id, fromId: from.id, name: from.name, text, at: row.at.getTime() };
+  }
+
+  /** Delete chat from tables that ended more than CHAT_DAYS ago. Returns how many messages went. */
+  async pruneChat(): Promise<number> {
+    const cutoff = new Date(Date.now() - CHAT_DAYS * 24 * 60 * 60 * 1000);
+    const old = this.db.select({ id: tables.id }).from(tables).where(lte(tables.endedAt, cutoff));
+    const gone = await this.db
+      .delete(chatMessages)
+      .where(inArray(chatMessages.tableId, old))
+      .returning({ id: chatMessages.id });
+    return gone.length;
+  }
+
+  private async recentChat(tableId: string): Promise<ChatMessage[]> {
+    const rows = await this.db
+      .select({
+        id: chatMessages.id,
+        fromId: chatMessages.userId,
+        name: users.displayName,
+        text: chatMessages.text,
+        at: chatMessages.createdAt,
+      })
+      .from(chatMessages)
+      .innerJoin(users, eq(users.id, chatMessages.userId))
+      .where(eq(chatMessages.tableId, tableId))
+      .orderBy(desc(chatMessages.id))
+      .limit(CHAT_HISTORY);
+    return rows.reverse().map((row) => ({ ...row, at: row.at.getTime() }));
   }
 }

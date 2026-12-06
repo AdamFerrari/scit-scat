@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { Rng } from '@scit-scat/engine';
 import {
   type AckResult,
+  ChatRequest,
   type ClientToServerEvents,
   CreateTableRequest,
   EmptyRequest,
@@ -56,10 +57,12 @@ export function attachRealtime(
   const limits = {
     move: new RateLimiter(config.RATE_LIMIT_MOVES, 10_000),
     table: new RateLimiter(config.RATE_LIMIT_TABLE, 60_000),
+    chat: new RateLimiter(config.RATE_LIMIT_CHAT, 10_000),
   };
   const pruner = setInterval(() => {
     limits.move.prune();
     limits.table.prune();
+    limits.chat.prune();
     connectLimit.prune();
   }, 60_000);
   pruner.unref();
@@ -74,6 +77,11 @@ export function attachRealtime(
     store: deps.store,
     isConnected: (userId) => socketsOf(userId).size > 0,
     onChange: publish,
+    onChat: (table, message) => {
+      for (const member of table.members.values()) {
+        for (const socket of socketsOf(member.id)) socket.emit('chat:message', message);
+      }
+    },
     onError: (error) => app.log.error({ err: error }, 'table save or timer failed'),
   });
 
@@ -99,6 +107,14 @@ export function attachRealtime(
     }
     for (const { userId, reason } of departed) {
       for (const socket of socketsOf(userId)) socket.emit('table:state', null, reason);
+    }
+  }
+
+  /** Catch a socket up on its table's recent chat. Send after the table's state. */
+  function sendChatHistory(socket: GameSocket): void {
+    const table = tables.tableOf(socket.data.user.id);
+    if (table && table.chat.length > 0) {
+      socket.emit('chat:history', { tableId: table.id, messages: table.chat });
     }
   }
 
@@ -138,14 +154,17 @@ export function attachRealtime(
     // Bring the new connection up to date; tell the table if this user just came online.
     const table = tables.tableOf(user.id);
     if (!table) socket.emit('table:state', null);
-    else if (mine.size === 1) tables.touch(user.id);
-    else socket.emit('table:state', tables.stateFor(table, user.id));
+    else if (mine.size === 1) void tables.touch(user.id).then(() => sendChatHistory(socket));
+    else {
+      socket.emit('table:state', tables.stateFor(table, user.id));
+      sendChatHistory(socket);
+    }
 
     socket.on('disconnect', () => {
       mine.delete(socket);
       if (mine.size === 0) {
         sockets.delete(user.id);
-        tables.touch(user.id);
+        void tables.touch(user.id);
       }
     });
 
@@ -157,6 +176,7 @@ export function attachRealtime(
     });
     handle(socket, 'table:join', limits.table, JoinTableRequest, async (u, req) => {
       await tables.join(u, req.name);
+      for (const s of socketsOf(u.id)) sendChatHistory(s);
       return {};
     });
     handle(socket, 'table:leave', limits.table, EmptyRequest, async (u) => {
@@ -177,6 +197,10 @@ export function attachRealtime(
     });
     handle(socket, 'table:kick', limits.table, KickRequest, async (u, req) => {
       await tables.kick(u, req.playerId);
+      return {};
+    });
+    handle(socket, 'chat:send', limits.chat, ChatRequest, async (u, req) => {
+      await tables.chat(u, req.text);
       return {};
     });
     handle(socket, 'game:action', limits.move, GameActionRequest, async (u, req) => ({

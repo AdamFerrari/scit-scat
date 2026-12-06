@@ -1,6 +1,7 @@
 import type { GameEvent, GameView } from '@scit-scat/engine';
 import type { ErrorInfo } from './errors.ts';
 import type {
+  ChatRequest,
   CreateTableRequest,
   EmptyRequest,
   GameActionRequest,
@@ -33,6 +34,16 @@ export interface TableState {
   serverNow: number;
 }
 
+/** A message to everyone at the table. Ids increase over time. */
+export interface ChatMessage {
+  id: number;
+  fromId: string;
+  name: string;
+  text: string;
+  /** When it was sent (epoch ms). */
+  at: number;
+}
+
 /** Why you're no longer at a table (sent with a null table state). */
 export type DepartureReason = 'left' | 'kicked';
 
@@ -52,6 +63,7 @@ export interface ClientToServerEvents {
   'table:cancel': (req: EmptyRequest, ack: Ack) => void;
   'table:kick': (req: KickRequest, ack: Ack) => void;
   'game:action': (req: GameActionRequest, ack: Ack<{ version: number }>) => void;
+  'chat:send': (req: ChatRequest, ack: Ack) => void;
 }
 
 export interface ServerToClientEvents {
@@ -59,4 +71,10 @@ export interface ServerToClientEvents {
   'table:state': (state: TableState | null, departure?: DepartureReason) => void;
   /** Public game events, in order, for the action feed. `version` is the game version after them. */
   'game:events': (batch: { version: number; events: GameEvent[] }) => void;
+  'chat:message': (message: ChatMessage) => void;
+  /**
+   * The table's recent chat, oldest first, sent after `table:state` when you join or connect. May
+   * repeat messages you've already had.
+   */
+  'chat:history': (history: { tableId: string; messages: ChatMessage[] }) => void;
 }

@@ -12,13 +12,14 @@ import {
 } from '@scit-scat/engine';
 import type {
   AppErrorCode,
+  ChatMessage,
   DepartureReason,
   ErrorCode,
   GameMove,
   TableState,
   TableStatus,
 } from '@scit-scat/protocol';
-import type { Member, RestoredTable, TableStore } from './store.ts';
+import { CHAT_HISTORY, type Member, type RestoredTable, type TableStore } from './store.ts';
 
 /** Who is asking. (The signed-in user, from the session.) */
 export interface Actor extends Member {
@@ -48,6 +49,8 @@ export interface Table {
   autoDeal: { at: number; timer: NodeJS.Timeout } | null;
   /** Number of game events saved so far (the next event's sequence number). */
   eventCount: number;
+  /** The last few chat messages, oldest first, for people who join or reconnect. */
+  chat: ChatMessage[];
   /** Saves and broadcasts for this table, run strictly in order. */
   queue: Promise<void>;
 }
@@ -67,6 +70,8 @@ export interface TableServiceOptions {
   isConnected: (userId: string) => boolean;
   /** Called after every change to a table (once it's saved), so the realtime layer can push updates. */
   onChange: (change: TableChange) => void;
+  /** Called with each chat message, once it's saved. */
+  onChat: (table: Table, message: ChatMessage) => void;
   /** Reports unexpected errors from saving and timers, which have no caller to throw to. */
   onError: (error: unknown) => void;
 }
@@ -118,10 +123,10 @@ export class TableService {
   }
 
   /** Re-send a table's state, e.g. because a member connected or disconnected. */
-  touch(userId: string): void {
+  async touch(userId: string): Promise<void> {
     const table = this.tableOf(userId);
     if (table) {
-      void this.enqueue(table, async () =>
+      await this.enqueue(table, async () =>
         this.options.onChange({ table, events: [], departed: [] }),
       );
     }
@@ -139,6 +144,7 @@ export class TableService {
         game: r.game,
         autoDeal: null,
         eventCount: r.eventCount,
+        chat: r.chat,
         queue: Promise.resolve(),
       };
       this.tables.set(table.id, table);
@@ -168,6 +174,7 @@ export class TableService {
       game: null,
       autoDeal: null,
       eventCount: 0,
+      chat: [],
       queue: Promise.resolve(),
     };
     this.tables.set(table.id, table);
@@ -287,6 +294,24 @@ export class TableService {
     const newVersion = (table.game as GameState).version;
     await this.changed(table, events);
     return newVersion;
+  }
+
+  // --- chat ---------------------------------------------------------------------------------
+
+  /**
+   * Say something to everyone at the table, whether playing or watching, at any stage. Like a move,
+   * it's saved before anyone sees it; unlike a move, if it can't be saved it isn't sent.
+   */
+  async chat(user: Actor, text: string): Promise<void> {
+    const table = this.requireTable(user);
+    let sent = false;
+    await this.enqueue(table, async () => {
+      const message = await this.options.store.saveChat(table.id, user, text);
+      table.chat = [...table.chat, message].slice(-CHAT_HISTORY);
+      this.options.onChat(table, message);
+      sent = true;
+    });
+    if (!sent) fail('INTERNAL', "Your message couldn't be sent. Please try again.");
   }
 
   /** Stop all timers and wait for pending saves (server shutdown). */

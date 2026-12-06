@@ -1,5 +1,7 @@
 import type { TableState } from '@scit-scat/protocol';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
+import { ActionFeed } from './ActionFeed.tsx';
+import { ChatBox } from './ChatBox.tsx';
 import { ConfirmButton } from './Confirm.tsx';
 import { TopBar } from './TopBar.tsx';
 
@@ -9,7 +11,7 @@ const MAX_PLAYERS = 8;
 /** Waiting for the creator to start. */
 export function Lobby({ table }: { table: TableState }) {
   const connection = useConnection();
-  const { busy } = useSnapshot();
+  const { busy, feed } = useSnapshot();
   const me = useMe();
   const enough = table.members.length >= MIN_PLAYERS;
 
@@ -90,6 +92,9 @@ export function Lobby({ table }: { table: TableState }) {
           </ConfirmButton>
         )}
       </div>
+
+      <ChatBox />
+      <ActionFeed feed={feed} />
     </main>
   );
 }

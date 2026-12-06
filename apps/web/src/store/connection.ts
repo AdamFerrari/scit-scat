@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import type { Card } from '@scit-scat/engine';
 import type {
   AckResult,
+  ChatMessage,
   ClientToServerEvents,
   DepartureReason,
   GameMove,
@@ -11,6 +12,7 @@ import type {
 import {
   type Announcement,
   announcementFrom,
+  chatEntries,
   type FeedEntry,
   feedEntries,
   MAX_FEED,
@@ -53,6 +55,8 @@ export class GameConnection {
   private readonly listeners = new Set<() => void>();
   private readonly names = new Map<string, string>();
   private nextId = 1;
+  /** Chat already in the feed, since history repeats messages we may have had live. */
+  private readonly seenChat = new Set<number>();
   private snapshot: Snapshot = {
     status: 'connecting',
     table: undefined,
@@ -90,6 +94,7 @@ export class GameConnection {
       rememberNames(this.names, table);
       const previous = this.snapshot.table;
       const sameTable = previous && table && previous.id === table.id;
+      if (!sameTable) this.seenChat.clear();
       this.update({
         table,
         departure: departure ?? (table ? null : this.snapshot.departure),
@@ -97,6 +102,11 @@ export class GameConnection {
         announcement: sameTable ? this.snapshot.announcement : null,
         clockOffset: table ? table.serverNow - Date.now() : this.snapshot.clockOffset,
       });
+    });
+
+    this.socket.on('chat:message', (message) => this.addChat([message]));
+    this.socket.on('chat:history', ({ tableId, messages }) => {
+      if (tableId === this.snapshot.table?.id) this.addChat(messages);
     });
 
     this.socket.on('game:events', ({ events }) => {
@@ -139,6 +149,9 @@ export class GameConnection {
   cancel = () => this.request('table:cancel', {});
   kick = (playerId: string) => this.request('table:kick', { playerId });
 
+  /** Chat doesn't hold up the game's buttons, and the chat box shows its own errors. */
+  sendChat = (text: string) => this.request('chat:send', { text }, { background: true });
+
   move = (move: GameMove) =>
     this.request('game:action', { version: this.snapshot.table?.game?.version ?? 0, move });
   deal = () => this.move({ type: 'deal' });
@@ -153,16 +166,24 @@ export class GameConnection {
 
   /**
    * Send a request and wait for the server's answer. Resolves to an error message, or null on
-   * success; failures are also shown as the current error.
+   * success; failures are also shown as the current error. A `background` request does neither
+   * that nor marks the connection busy.
    */
-  private request(event: RequestName, payload: object): Promise<string | null> {
+  private request(
+    event: RequestName,
+    payload: object,
+    { background = false } = {},
+  ): Promise<string | null> {
+    const update = (patch: Partial<Snapshot>) => {
+      if (!background) this.update(patch);
+    };
     const failed = (message: string) => {
-      this.update({ busy: false, error: message });
+      update({ busy: false, error: message });
       return message;
     };
     // Don't queue requests while offline: by the time we're back, the game will have moved on.
     if (!this.socket.connected) return Promise.resolve(failed(OFFLINE));
-    this.update({ busy: true, error: null });
+    update({ busy: true, error: null });
     return new Promise((resolve) => {
       const socket = this.socket.timeout(REQUEST_TIMEOUT_MS);
       const emit = socket.emit as (
@@ -173,14 +194,23 @@ export class GameConnection {
       emit.call(socket, event, payload, (err, result) => {
         if (err) resolve(failed(NO_ANSWER));
         else if (result.ok) {
-          this.update({ busy: false });
+          update({ busy: false });
           resolve(null);
         } else if (SILENT_ERRORS.has(result.error.code)) {
-          this.update({ busy: false });
+          update({ busy: false });
           resolve(result.error.message);
         } else resolve(failed(result.error.message));
       });
     });
+  }
+
+  private addChat(messages: ChatMessage[]): void {
+    const fresh = messages.filter((m) => !this.seenChat.has(m.id));
+    if (fresh.length === 0) return;
+    for (const m of fresh) this.seenChat.add(m.id);
+    const entries = chatEntries(fresh, this.nextId);
+    this.nextId += entries.length;
+    this.update({ feed: [...this.snapshot.feed, ...entries].slice(-MAX_FEED) });
   }
 
   private update(patch: Partial<Snapshot>): void {

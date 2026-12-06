@@ -1,12 +1,14 @@
 import { describeEvent, type GameEvent, type RevealedHand } from '@scit-scat/engine';
-import type { TableState } from '@scit-scat/protocol';
+import type { ChatMessage, TableState } from '@scit-scat/protocol';
 
-export type FeedTone = 'move' | 'knock' | 'scitScat' | 'round' | 'info';
+export type FeedTone = 'chat' | 'move' | 'knock' | 'scitScat' | 'round' | 'info';
 
 export interface FeedEntry {
   id: number;
   text: string;
   tone: FeedTone;
+  /** Who said it, for chat messages. */
+  from?: { id: string; name: string };
 }
 
 /** A Scit Scat to announce full-screen to everyone. */
@@ -19,7 +21,7 @@ export interface Announcement {
   doOver: boolean;
 }
 
-export const MAX_FEED = 60;
+export const MAX_FEED = 100;
 
 /** Remember every name we've seen, so events can be described even after someone leaves. */
 export function rememberNames(names: Map<string, string>, state: TableState | null): void {
@@ -55,6 +57,16 @@ export function feedEntries(
     id: firstId + i,
     text: describeEvent(event, nameOf),
     tone: toneOf(event),
+  }));
+}
+
+/** Turn chat messages into action-feed lines. */
+export function chatEntries(messages: ChatMessage[], firstId: number): FeedEntry[] {
+  return messages.map((m, i) => ({
+    id: firstId + i,
+    text: m.text,
+    tone: 'chat',
+    from: { id: m.fromId, name: m.name },
   }));
 }
 

@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 
 /** Everything people do at tables. */
-const GAME_TABLES = ['tables', 'table_players', 'games', 'game_events'];
+const GAME_TABLES = ['tables', 'table_players', 'games', 'game_events', 'chat_messages'];
 /** Accounts and sign-ins. */
 const USER_TABLES = ['users', 'sessions'];
 

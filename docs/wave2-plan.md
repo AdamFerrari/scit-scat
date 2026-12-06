@@ -71,7 +71,7 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 
 **How it works:**
 
-- **Sending:** a one-line box with a Send button, right below your hand. Enter sends. Messages are up to 200 characters. The box empties when the message is sent, and is disabled while you're offline.
+- **Sending:** a one-line box with a Send button, right below your hand. Enter sends. Messages are up to 200 characters. The box empties when the message is sent; if it can't be sent, you get it back with the reason. While you're offline you can type but not send.
 - **Showing:** chat appears in the activity box, newest first like everything else, styled so it stands apart from moves: **Ann:** "nice knock". Your own show as **You**. The box stays where it is, directly below the chat input, so new messages appear right where you're looking.
 - **Who can chat:** everyone at the table, including players who are out or resigned and are watching. People who leave or are removed stop receiving messages.
 - **Where:** in the lobby while waiting for the host (Q2), during the game, and on the game-over screen ("good game!").
@@ -83,7 +83,7 @@ Nothing here changes the game rules or decision 24: chat is saved and broadcast 
 - **Rate limit:** a per-user chat limit, separate from moves (about 5 messages per 10 seconds), so a flood can't drown out the table.
 - **Stored with the table** (Q3): a new `chat_messages` table in Postgres (table, sender, text, time), added with a migration. A message is saved before it's sent to anyone, the same "save, then tell everyone" order as game moves, so a message people have seen survives a restart.
 - **History:** when you join, refresh or reconnect, you're sent the table's last 50 messages. A restarted server loads them along with the games in progress.
-- **Privacy:** chat text is stored in the database with its table, but **never written to the logs**, the same rule as cards. The log audit test is extended to prove it. The privacy policy's list of what we collect gains a "Chat messages" item: shown to the people at your table, stored with that table, and deleted with your account on request. The terms already ask people to be kind.
+- **Privacy:** chat text is stored in the database with its table, but **never written to the logs**, the same rule as cards. A test proves it, even when a save fails: database errors used to carry the values being saved (chat, or cards) into the logs, so now only the reason is logged. The privacy policy's list of what we collect gains a "Chat messages" item: shown to the people at your table, stored with that table, and deleted with your account on request. The terms already ask people to be kind.
 - **How long it's kept:** a cleanup deletes chat **30 days after its table finishes or is cancelled** (an hourly job, like expired sessions), so the privacy policy can state a simple limit. The game records themselves stay.
 - **Safety:** React shows messages as plain text, so they can't inject anything into the page. No link previews and no automatic links. Hosts can already remove someone who misbehaves.
 
@@ -133,14 +133,14 @@ Added after W2 shipped, from goal 4, and **released before W3** because it's sma
 
 ### W3: Table chat
 
-- [ ] Protocol: `chat:send`, `chat:message`, and history on join or reconnect
-- [ ] Database: `chat_messages` table (migration); chat saved before it's broadcast, and restored with tables on restart
-- [ ] Server: validation, membership, per-user chat rate limit, history (last 50) on join or reconnect, never logged
-- [ ] 30-day cleanup of chat after its table ends
-- [ ] Web: chat box below your hand, and in the lobby and game-over screens; chat entries in the activity box
-- [ ] Privacy policy: "Chat messages" in what we collect, and how long they're kept
-- [ ] Server, web and browser tests, including the log audit
-- [ ] Instructions page gains the chat line
+- [x] Protocol: `chat:send`, `chat:message`, and history on join or reconnect
+- [x] Database: `chat_messages` table (migration); chat saved before it's broadcast, and restored with tables on restart
+- [x] Server: validation, membership, per-user chat rate limit, history (last 50) on join or reconnect, never logged
+- [x] 30-day cleanup of chat after its table ends
+- [x] Web: chat box below your hand, and in the lobby and game-over screens; chat entries in the activity box
+- [x] Privacy policy: "Chat messages" in what we collect, and how long they're kept
+- [x] Server, web and browser tests, including the log audit
+- [x] Instructions page gains the chat line
 - [ ] Released and deployed
 
 ### W4: Scit Scat on the draw (released before W3)

@@ -119,3 +119,20 @@ export const gameEvents = pgTable(
   },
   (t) => [primaryKey({ columns: [t.gameId, t.seq] })],
 );
+
+/** Table chat. Deleted 30 days after the table ends (wave 2 plan, Q5). Never logged. */
+export const chatMessages = pgTable(
+  'chat_messages',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    tableId: uuid('table_id')
+      .notNull()
+      .references(() => tables.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('chat_messages_table_idx').on(t.tableId, t.id)],
+);

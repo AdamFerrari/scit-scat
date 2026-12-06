@@ -64,6 +64,8 @@ const Env = z
     RATE_LIMIT_MOVES: z.coerce.number().int().min(0).default(30),
     /** Table requests (create, join, leave, start, kick…) each user may make per minute. */
     RATE_LIMIT_TABLE: z.coerce.number().int().min(0).default(20),
+    /** Chat messages each user may send per 10 seconds. */
+    RATE_LIMIT_CHAT: z.coerce.number().int().min(0).default(5),
     /** HTTP requests per minute from one IP address. */
     RATE_LIMIT_HTTP: z.coerce.number().int().min(0).default(300),
     /** Sign-in attempts per minute from one IP address. */

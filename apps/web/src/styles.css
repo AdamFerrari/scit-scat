@@ -854,6 +854,14 @@ button.card {
   font-weight: 600;
 }
 
+.feed__item--chat {
+  overflow-wrap: anywhere; /* a long word can't widen the page */
+}
+
+.feed__from {
+  color: #93c5fd;
+}
+
 .feed__item--knock {
   color: #fdba74;
 }
@@ -869,6 +877,21 @@ button.card {
 
 .feed__item--info {
   color: var(--muted);
+}
+
+.chat__row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.chat__input {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat__send {
+  flex: none;
+  width: auto;
 }
 
 /* ---------- menu, dialogs, overlays ---------- */

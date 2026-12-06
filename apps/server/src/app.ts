@@ -12,6 +12,7 @@ import { UserRepository } from './auth/users.ts';
 import type { Config } from './config.ts';
 import { connectDatabase } from './db/client.ts';
 import { clientIp, registerSecurity } from './http/security.ts';
+import { errorForLog } from './log.ts';
 import { attachRealtime } from './realtime/socket-server.ts';
 import { PostgresTableStore } from './tables/store.ts';
 
@@ -46,7 +47,7 @@ export async function buildApp(
       : {
           level: config.LOG_LEVEL,
           ...(options.logStream ? { stream: options.logStream } : {}),
-          serializers: { req: requestForLog(config) },
+          serializers: { req: requestForLog(config), err: errorForLog },
           // Belt and braces: nothing logs these today, and nothing should start to.
           redact: {
             paths: [
@@ -103,17 +104,6 @@ export async function buildApp(
   );
   registerAuth(app, config, users, sessions);
 
-  // Expired sessions are useless; clear them out now and then.
-  const pruneSessions = () =>
-    sessions.prune().then(
-      (count) => count > 0 && app.log.info({ count }, 'pruned expired sessions'),
-      (err: unknown) => app.log.error({ err }, 'pruning sessions failed'),
-    );
-  const pruner = setInterval(() => void pruneSessions(), HOUR);
-  pruner.unref();
-  app.addHook('onClose', async () => clearInterval(pruner));
-  void pruneSessions();
-
   // Errors on players' devices would otherwise go unseen.
   app.post(
     '/api/client-errors',
@@ -127,6 +117,24 @@ export async function buildApp(
   );
 
   const store = new PostgresTableStore(database.db);
+
+  // Housekeeping, at startup and every hour: expired sessions, and chat from long-finished tables.
+  const prune = async () => {
+    try {
+      const sessionCount = await sessions.prune();
+      const chatCount = await store.pruneChat();
+      if (sessionCount + chatCount > 0) {
+        app.log.info({ sessions: sessionCount, chatMessages: chatCount }, 'pruned old records');
+      }
+    } catch (err) {
+      app.log.error({ err }, 'pruning old records failed');
+    }
+  };
+  const pruner = setInterval(() => void prune(), HOUR);
+  pruner.unref();
+  app.addHook('onClose', async () => clearInterval(pruner));
+  void prune();
+
   const { tables } = attachRealtime(app, config, {
     sessions,
     users,
