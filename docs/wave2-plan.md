@@ -148,7 +148,7 @@ Added after W2 shipped, from goal 4, and **released before W3** because it's sma
 - [x] Engine: a draw that makes 31 throws away the extra card and declares Scit Scat
 - [x] Tests: both piles, after a knock, the lowest of three tens, and draws that don't make 31
 - [x] rules.md, decision 26, and the Instructions page
-- [ ] Released and deployed
+- [x] Released and deployed (v1.3.1)
 
 ## Decisions
 

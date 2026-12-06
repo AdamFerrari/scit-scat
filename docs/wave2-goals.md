@@ -8,4 +8,6 @@ Now that we have a working application with solid gameplay, I'd like to plan out
 
 3. I'd like to have a very simple chat feature. The chat input text box could go right below the box with your hand, and chat messages could be shown in the game transcript box at the bottom of the page. This doesn't need features like "send to an individual" - a simple chat to the whole group during the game is fine.
 
+4. As it stands, when you take a card that gives you scit scat, you don't get the scit scat until you discard the extra non-scit scat card. This seems a bit wrong. I'd like to update the rules around scit scat to be: when you pull a card that creates a Scit Scat in your hand, the game automatically discards the extra card not needed for scit scat, and immediately declares scit scat. That is more in line with what happens in real world game play where as soon as you pull the last card needed for scit scat.
+
 -
