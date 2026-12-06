@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type Card, cardId, type GameView, type Rng, seededRng } from '@scit-scat/engine';
 import type { TableState } from '@scit-scat/protocol';
+import { resetDatabase } from './test/database.ts';
 import { Client, startGame, startServer, tableOf, type TestServer } from './test/harness.ts';
 
 let server: TestServer | null = null;
 const clients: Client[] = [];
+
+beforeEach(() => resetDatabase());
 
 afterEach(async () => {
   for (const c of clients.splice(0)) c.close();

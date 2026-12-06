@@ -12,9 +12,11 @@ import {
   KickRequest,
   type ServerToClientEvents,
 } from '@scit-scat/protocol';
-import { DEV_USER_COOKIE, userFromSignedCookie } from '../auth/dev-login.ts';
+import { SESSION_COOKIE, type SessionRepository } from '../auth/sessions.ts';
 import type { User } from '../auth/user.ts';
+import type { UserRepository } from '../auth/users.ts';
 import type { Config } from '../config.ts';
+import type { TableStore } from '../tables/store.ts';
 import { AppError, type TableChange, TableService } from '../tables/table-service.ts';
 
 interface SocketData {
@@ -41,6 +43,7 @@ function sameOrigin(origin: string | undefined, host: string | undefined): boole
 export function attachRealtime(
   app: FastifyInstance,
   config: Config,
+  deps: { sessions: SessionRepository; users: UserRepository; store: TableStore },
 ): { io: GameServer; tables: TableService } {
   const io: GameServer = new Server(app.server, {
     serveClient: false,
@@ -57,9 +60,10 @@ export function attachRealtime(
   const tables = new TableService({
     autoDealMs: config.AUTO_DEAL_MS,
     rng: cryptoRng(),
+    store: deps.store,
     isConnected: (userId) => socketsOf(userId).size > 0,
     onChange: publish,
-    onError: (error) => app.log.error({ err: error }, 'table timer failed'),
+    onError: (error) => app.log.error({ err: error }, 'table save or timer failed'),
   });
 
   /** Send each member their own view of the table, plus the public events. */
@@ -77,18 +81,20 @@ export function attachRealtime(
     }
   }
 
-  // Authenticate the handshake from the signed login cookie.
+  // Authenticate the handshake from the session cookie.
   io.use((socket, next) => {
     const cookies = app.parseCookie(socket.request.headers.cookie ?? '');
-    const user = config.devLogin
-      ? userFromSignedCookie(cookies[DEV_USER_COOKIE], (value) => app.unsignCookie(value))
-      : null;
-    if (!user) {
-      next(new Error('NOT_LOGGED_IN'));
-      return;
-    }
-    socket.data.user = user;
-    next();
+    deps.sessions
+      .lookup(cookies[SESSION_COOKIE])
+      .then((user) => {
+        if (!user) return next(new Error('NOT_LOGGED_IN'));
+        socket.data.user = user;
+        next();
+      })
+      .catch((error: unknown) => {
+        app.log.error({ err: error }, 'session lookup failed');
+        next(new Error('SERVER_ERROR'));
+      });
   });
 
   io.on('connection', (socket: GameSocket) => {
@@ -111,36 +117,38 @@ export function attachRealtime(
       }
     });
 
-    handle(socket, 'table:create', CreateTableRequest, (u, req) => {
-      tables.create(u, req.name);
+    handle(socket, 'table:create', CreateTableRequest, async (u, req) => {
+      // Re-read the user so a promotion to admin takes effect without signing in again.
+      const fresh = (await deps.users.byId(u.id)) ?? u;
+      await tables.create(fresh, req.name);
       return {};
     });
-    handle(socket, 'table:join', JoinTableRequest, (u, req) => {
-      tables.join(u, req.name);
+    handle(socket, 'table:join', JoinTableRequest, async (u, req) => {
+      await tables.join(u, req.name);
       return {};
     });
-    handle(socket, 'table:leave', EmptyRequest, (u) => {
-      tables.leave(u);
+    handle(socket, 'table:leave', EmptyRequest, async (u) => {
+      await tables.leave(u);
       return {};
     });
-    handle(socket, 'game:resign', EmptyRequest, (u) => {
-      tables.resign(u);
+    handle(socket, 'game:resign', EmptyRequest, async (u) => {
+      await tables.resign(u);
       return {};
     });
-    handle(socket, 'table:start', EmptyRequest, (u) => {
-      tables.start(u);
+    handle(socket, 'table:start', EmptyRequest, async (u) => {
+      await tables.start(u);
       return {};
     });
-    handle(socket, 'table:cancel', EmptyRequest, (u) => {
-      tables.cancel(u);
+    handle(socket, 'table:cancel', EmptyRequest, async (u) => {
+      await tables.cancel(u);
       return {};
     });
-    handle(socket, 'table:kick', KickRequest, (u, req) => {
-      tables.kick(u, req.playerId);
+    handle(socket, 'table:kick', KickRequest, async (u, req) => {
+      await tables.kick(u, req.playerId);
       return {};
     });
-    handle(socket, 'game:action', GameActionRequest, (u, req) => ({
-      version: tables.move(u, req.version, req.move),
+    handle(socket, 'game:action', GameActionRequest, async (u, req) => ({
+      version: await tables.move(u, req.version, req.move),
     }));
   });
 
@@ -152,9 +160,9 @@ export function attachRealtime(
     socket: GameSocket,
     event: keyof ClientToServerEvents,
     schema: S,
-    run: (user: User, request: z.output<S>) => object,
+    run: (user: User, request: z.output<S>) => Promise<object>,
   ): void {
-    const listener = (payload: unknown, ack: unknown) => {
+    const listener = async (payload: unknown, ack: unknown) => {
       if (typeof ack !== 'function') return;
       const reply = ack as (result: AckResult) => void;
       const parsed = schema.safeParse(payload);
@@ -169,7 +177,7 @@ export function attachRealtime(
         return;
       }
       try {
-        reply({ ok: true, ...run(socket.data.user, parsed.data) });
+        reply({ ok: true, ...(await run(socket.data.user, parsed.data)) });
       } catch (error) {
         if (error instanceof AppError) {
           reply({ ok: false, error: { code: error.code, message: error.message } });
@@ -183,9 +191,9 @@ export function attachRealtime(
   }
 
   app.addHook('preClose', async () => {
-    tables.close();
     io.disconnectSockets(true);
     io.engine.close();
+    await tables.close();
   });
 
   return { io, tables };

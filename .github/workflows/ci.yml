@@ -15,6 +15,22 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: scitscat
+          POSTGRES_PASSWORD: scitscat
+          POSTGRES_DB: scitscat_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scitscat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://scitscat:scitscat@localhost:5432/scitscat_test
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -31,6 +47,22 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: scitscat
+          POSTGRES_PASSWORD: scitscat
+          POSTGRES_DB: scitscat_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scitscat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://scitscat:scitscat@localhost:5432/scitscat_test
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4

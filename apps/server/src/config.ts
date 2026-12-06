@@ -2,24 +2,58 @@ import { z } from 'zod';
 
 const DEV_COOKIE_SECRET = 'dev-only-cookie-secret-change-me-0123456789';
 
+const flag = z
+  .enum(['true', 'false', '1', '0', ''])
+  .default('false')
+  .transform((v) => v === 'true' || v === '1');
+
 const Env = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     HOST: z.string().default('127.0.0.1'),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-    /** Signs cookies. Required (and must not be the dev default) in production. */
+    DATABASE_URL: z.string().url().default('postgres://scitscat:scitscat@localhost:5432/scitscat'),
+    /** Signs short-lived cookies (the Google sign-in handshake). Required in production. */
     COOKIE_SECRET: z.string().min(32).default(DEV_COOKIE_SECRET),
+    /** The address people use to reach the app; Google redirects back to it after sign-in. */
+    PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    /** Overridable so tests can stand in for Google. */
+    GOOGLE_AUTH_URL: z.string().url().default('https://accounts.google.com/o/oauth2/v2/auth'),
+    GOOGLE_TOKEN_URL: z.string().url().default('https://oauth2.googleapis.com/token'),
+    GOOGLE_ISSUER: z.string().default('https://accounts.google.com'),
+    /** The owner can manage users. Matched against the verified Google email. */
+    OWNER_EMAIL: z.string().default(''),
+    /** Name-only login for local play-testing and automated tests. Never allowed in production. */
+    DEV_LOGIN: flag,
+    SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     /** How long the dealer has to press Deal before the server deals for them (decision 13). */
     AUTO_DEAL_MS: z.coerce.number().int().min(10).default(30_000),
   })
-  .refine((env) => env.NODE_ENV !== 'production' || env.COOKIE_SECRET !== DEV_COOKIE_SECRET, {
-    message: 'COOKIE_SECRET must be set in production',
-    path: ['COOKIE_SECRET'],
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    const problem = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    if (env.COOKIE_SECRET === DEV_COOKIE_SECRET)
+      problem('COOKIE_SECRET', 'must be set in production');
+    if (env.DEV_LOGIN) problem('DEV_LOGIN', 'must not be enabled in production');
+    if (!env.PUBLIC_URL.startsWith('https://'))
+      problem('PUBLIC_URL', 'must be https in production');
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+      problem('GOOGLE_CLIENT_ID', 'Google sign-in must be configured in production');
+    }
+    if (!env.GOOGLE_TOKEN_URL.startsWith('https://')) {
+      problem('GOOGLE_TOKEN_URL', 'must be https in production');
+    }
+    if (!env.OWNER_EMAIL) problem('OWNER_EMAIL', 'must be set in production');
   });
 
 export type Config = z.infer<typeof Env> & {
-  /** The temporary name-only login. Never available in production. */
-  devLogin: boolean;
+  /** Google sign-in is available (client id and secret are set). */
+  googleLogin: boolean;
+  /** Cookies are marked Secure (sent over https only). */
+  secureCookies: boolean;
 };
 
 /** Parse and validate configuration from environment variables. Fails fast on bad values. */
@@ -28,5 +62,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!result.success) {
     throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
   }
-  return { ...result.data, devLogin: result.data.NODE_ENV !== 'production' };
+  const data = result.data;
+  return {
+    ...data,
+    OWNER_EMAIL: data.OWNER_EMAIL.trim().toLowerCase(),
+    googleLogin: Boolean(data.GOOGLE_CLIENT_ID && data.GOOGLE_CLIENT_SECRET),
+    secureCookies: data.PUBLIC_URL.startsWith('https://'),
+  };
 }

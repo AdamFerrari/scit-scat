@@ -3,7 +3,13 @@ import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { Title } from './Login.tsx';
 
 /** Not at a table yet: join one by name, or create one. */
-export function Home({ onLogout }: { onLogout: () => void }) {
+export function Home({
+  onLogout,
+  onManageUsers,
+}: {
+  onLogout: () => void;
+  onManageUsers: () => void;
+}) {
   const connection = useConnection();
   const { departure, busy } = useSnapshot();
   const me = useMe();
@@ -29,8 +35,16 @@ export function Home({ onLogout }: { onLogout: () => void }) {
       <Title />
       <p className="greeting">
         Hi, <strong>{me.name}</strong>.{' '}
+        {me.isOwner && (
+          <>
+            <button type="button" className="link" onClick={onManageUsers}>
+              Manage users
+            </button>{' '}
+            ·{' '}
+          </>
+        )}
         <button type="button" className="link" onClick={onLogout}>
-          Not you?
+          Sign out
         </button>
       </p>
 
@@ -63,28 +77,32 @@ export function Home({ onLogout }: { onLogout: () => void }) {
         </button>
       </form>
 
-      <form className="panel form" onSubmit={create}>
-        <h2>Host a new table</h2>
-        <label className="field">
-          <span className="field__label">New table name</span>
-          <input
-            className="field__input"
-            value={createName}
-            onChange={(e) => setCreateName(e.target.value)}
-            maxLength={32}
-            autoCapitalize="words"
-            placeholder="e.g. Friday Night"
-          />
-        </label>
-        {createError && (
-          <p className="form__error" role="alert">
-            {createError}
-          </p>
-        )}
-        <button className="button button--secondary" disabled={busy || !createName.trim()}>
-          Create table
-        </button>
-      </form>
+      {me.isAdmin ? (
+        <form className="panel form" onSubmit={create}>
+          <h2>Host a new table</h2>
+          <label className="field">
+            <span className="field__label">New table name</span>
+            <input
+              className="field__input"
+              value={createName}
+              onChange={(e) => setCreateName(e.target.value)}
+              maxLength={32}
+              autoCapitalize="words"
+              placeholder="e.g. Friday Night"
+            />
+          </label>
+          {createError && (
+            <p className="form__error" role="alert">
+              {createError}
+            </p>
+          )}
+          <button className="button button--secondary" disabled={busy || !createName.trim()}>
+            Create table
+          </button>
+        </form>
+      ) : (
+        <p className="muted center">Ask an admin for the name of a table to join.</p>
+      )}
     </main>
   );
 }

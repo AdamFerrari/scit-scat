@@ -33,7 +33,9 @@ export const TableName = z
 
 export const CardSchema = z.object({ rank: z.enum(RANKS), suit: z.enum(SUITS) }).strict();
 
-export const DevLoginRequest = z.object({ name: DisplayName }).strict();
+export const DevLoginRequest = z
+  .object({ name: DisplayName, admin: z.boolean().optional() })
+  .strict();
 export type DevLoginRequest = z.input<typeof DevLoginRequest>;
 
 export const CreateTableRequest = z.object({ name: TableName }).strict();

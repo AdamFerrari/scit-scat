@@ -18,7 +18,12 @@ import type {
   TableState,
   TableStatus,
 } from '@scit-scat/protocol';
-import type { User } from '../auth/user.ts';
+import type { Member, RestoredTable, TableStore } from './store.ts';
+
+/** Who is asking. (The signed-in user, from the session.) */
+export interface Actor extends Member {
+  isAdmin: boolean;
+}
 
 export class AppError extends Error {
   readonly code: ErrorCode;
@@ -38,9 +43,13 @@ export interface Table {
   creatorId: string;
   status: TableStatus;
   /** Users at the table, in join order. During play this includes spectators who are out. */
-  members: Map<string, User>;
+  members: Map<string, Member>;
   game: GameState | null;
   autoDeal: { at: number; timer: NodeJS.Timeout } | null;
+  /** Number of game events saved so far (the next event's sequence number). */
+  eventCount: number;
+  /** Saves and broadcasts for this table, run strictly in order. */
+  queue: Promise<void>;
 }
 
 export interface TableChange {
@@ -54,10 +63,11 @@ export interface TableChange {
 export interface TableServiceOptions {
   autoDealMs: number;
   rng: Rng;
+  store: TableStore;
   isConnected: (userId: string) => boolean;
-  /** Called after every change to a table, so the realtime layer can push updates. */
+  /** Called after every change to a table (once it's saved), so the realtime layer can push updates. */
   onChange: (change: TableChange) => void;
-  /** Reports unexpected errors from timers, which have no caller to throw to. */
+  /** Reports unexpected errors from saving and timers, which have no caller to throw to. */
   onError: (error: unknown) => void;
 }
 
@@ -65,10 +75,12 @@ const isActive = (status: TableStatus) => status === 'lobby' || status === 'play
 const nameKey = (name: string) => name.toLocaleLowerCase('en');
 
 /**
- * All table and lobby logic, kept free of sockets so it can be tested directly. Every method is
- * synchronous, so each request runs to completion before the next starts (Node is
- * single-threaded): actions on a table are naturally handled one at a time. When persistence makes
- * these calls async (Phase 4), a per-table queue must be added in front of them.
+ * All table and lobby logic, kept free of sockets so it can be tested directly.
+ *
+ * Each request is decided synchronously against the in-memory tables, so requests are handled one
+ * at a time (Node is single-threaded) and can never interleave. The slow part, saving the change to
+ * the database and then telling everyone, goes on the table's queue, which runs strictly in order.
+ * Each method's promise settles once its change has been saved and broadcast.
  */
 export class TableService {
   private readonly tables = new Map<string, Table>();
@@ -108,14 +120,40 @@ export class TableService {
   /** Re-send a table's state, e.g. because a member connected or disconnected. */
   touch(userId: string): void {
     const table = this.tableOf(userId);
-    if (table) this.options.onChange({ table, events: [], departed: [] });
+    if (table) {
+      void this.enqueue(table, async () =>
+        this.options.onChange({ table, events: [], departed: [] }),
+      );
+    }
+  }
+
+  /** Bring back the tables that were in the lobby or playing when the server last stopped. */
+  restore(saved: RestoredTable[]): void {
+    for (const r of saved) {
+      const table: Table = {
+        id: r.id,
+        name: r.name,
+        creatorId: r.creatorId,
+        status: r.status,
+        members: new Map(r.members.map((m) => [m.id, m])),
+        game: r.game,
+        autoDeal: null,
+        eventCount: r.eventCount,
+        queue: Promise.resolve(),
+      };
+      this.tables.set(table.id, table);
+      this.activeNames.set(nameKey(table.name), table.id);
+      for (const id of table.members.keys()) this.userTables.set(id, table.id);
+      this.syncAutoDeal(table); // a fresh auto-deal deadline if waiting for the dealer
+    }
   }
 
   // --- lobby --------------------------------------------------------------------------------
 
-  /** Create a table and seat its creator (decision 15). */
-  create(user: User, name: string): Table {
-    this.leaveFinishedTable(user);
+  /** Create a table and seat its creator (decision 15). Only admins can create tables. */
+  async create(user: Actor, name: string): Promise<void> {
+    if (!user.isAdmin) fail('NOT_ADMIN', 'Only admins can create tables');
+    const left = this.leaveFinishedTable(user);
     if (this.tableOf(user.id)) fail('ALREADY_AT_TABLE', 'Leave your current table first');
     if (this.activeNames.has(nameKey(name))) {
       fail('TABLE_NAME_TAKEN', `There is already a table called "${name}"`);
@@ -126,39 +164,39 @@ export class TableService {
       name,
       creatorId: user.id,
       status: 'lobby',
-      members: new Map([[user.id, user]]),
+      members: new Map([[user.id, { id: user.id, name: user.name }]]),
       game: null,
       autoDeal: null,
+      eventCount: 0,
+      queue: Promise.resolve(),
     };
     this.tables.set(table.id, table);
     this.activeNames.set(nameKey(name), table.id);
     this.userTables.set(user.id, table.id);
-    this.changed(table);
-    return table;
+    await Promise.all([left, this.changed(table)]);
   }
 
-  join(user: User, name: string): Table {
+  async join(user: Actor, name: string): Promise<void> {
     const tableId = this.activeNames.get(nameKey(name));
     const table = tableId ? this.tables.get(tableId) : undefined;
-    if (table && table.members.has(user.id)) return table; // already here: nothing to do
+    if (table && table.members.has(user.id)) return; // already here: nothing to do
 
-    this.leaveFinishedTable(user);
+    const left = this.leaveFinishedTable(user);
     if (this.tableOf(user.id)) fail('ALREADY_AT_TABLE', 'Leave your current table first');
     if (!table) fail('TABLE_NOT_FOUND', `No table called "${name}"`);
     if (table.status !== 'lobby') fail('TABLE_STARTED', 'That game has already started');
     if (table.members.size >= MAX_PLAYERS) fail('TABLE_FULL', 'That table is full');
 
-    table.members.set(user.id, user);
+    table.members.set(user.id, { id: user.id, name: user.name });
     this.userTables.set(user.id, table.id);
-    this.changed(table);
-    return table;
+    await Promise.all([left, this.changed(table)]);
   }
 
   /**
    * Leave the table. In the lobby you're simply removed (decision 18); if you created the table,
    * it's cancelled. During play you resign first, then leave.
    */
-  leave(user: User): void {
+  async leave(user: Actor): Promise<void> {
     const table = this.requireTable(user);
     if (table.status === 'lobby' && table.creatorId === user.id) {
       this.closeLobby(table);
@@ -169,15 +207,14 @@ export class TableService {
         reason: 'resigned',
       });
       this.detach(table, user.id);
-      this.changed(table, events, [{ userId: user.id, reason: 'left' }]);
-      return;
+      return this.changed(table, events, [{ userId: user.id, reason: 'left' }]);
     }
     this.detach(table, user.id);
-    this.changed(table, [], [{ userId: user.id, reason: 'left' }]);
+    return this.changed(table, [], [{ userId: user.id, reason: 'left' }]);
   }
 
   /** Resign from the game but stay at the table as a spectator. */
-  resign(user: User): void {
+  async resign(user: Actor): Promise<void> {
     const table = this.requirePlaying(user);
     if (!this.isActivePlayer(table, user.id)) fail('NOT_A_PLAYER', "You're not playing");
     const events = this.applyGame(table, {
@@ -185,10 +222,10 @@ export class TableService {
       playerId: user.id,
       reason: 'resigned',
     });
-    this.changed(table, events);
+    return this.changed(table, events);
   }
 
-  start(user: User): void {
+  async start(user: Actor): Promise<void> {
     const table = this.requireCreator(user);
     if (table.status !== 'lobby') fail('TABLE_STARTED', 'The game has already started');
     if (table.members.size < MIN_PLAYERS) {
@@ -198,24 +235,24 @@ export class TableService {
     table.game = state;
     table.status = 'playing';
     this.syncAutoDeal(table);
-    this.changed(table, events);
+    return this.changed(table, events);
   }
 
   /** Cancel the table (decision 7). Members stay to see that it was cancelled. */
-  cancel(user: User): void {
+  async cancel(user: Actor): Promise<void> {
     const table = this.requireCreator(user);
     if (table.status === 'lobby') {
       this.closeLobby(table);
-      this.changed(table);
-    } else if (table.status === 'playing') {
-      this.changed(table, this.applyGame(table, { type: 'cancel' }));
-    } else {
-      fail('TABLE_CLOSED', 'That game is already over');
+      return this.changed(table);
     }
+    if (table.status === 'playing') {
+      return this.changed(table, this.applyGame(table, { type: 'cancel' }));
+    }
+    fail('TABLE_CLOSED', 'That game is already over');
   }
 
   /** The creator removes someone from the table, and from the game if they're playing. */
-  kick(user: User, targetId: string): void {
+  async kick(user: Actor, targetId: string): Promise<void> {
     const table = this.requireCreator(user);
     if (targetId === user.id) fail('CANNOT_KICK_SELF', "You can't remove yourself");
     if (!table.members.has(targetId)) fail('NOT_A_PLAYER', "That player isn't at this table");
@@ -225,13 +262,13 @@ export class TableService {
         ? this.applyGame(table, { type: 'removePlayer', playerId: targetId, reason: 'kicked' })
         : [];
     this.detach(table, targetId);
-    this.changed(table, events, [{ userId: targetId, reason: 'kicked' }]);
+    return this.changed(table, events, [{ userId: targetId, reason: 'kicked' }]);
   }
 
   // --- game ---------------------------------------------------------------------------------
 
   /** Make a move. Rejected with STALE_STATE if the client hadn't seen the latest version. */
-  move(user: User, version: number, move: GameMove): number {
+  async move(user: Actor, version: number, move: GameMove): Promise<number> {
     const table = this.requirePlaying(user);
     const game = table.game as GameState;
     if (version !== game.version) {
@@ -242,22 +279,24 @@ export class TableService {
         ? { type: 'discard', playerId: user.id, card: move.card }
         : { type: move.type, playerId: user.id };
     const events = this.applyGame(table, action);
-    this.changed(table, events);
-    return (table.game as GameState).version;
+    const newVersion = (table.game as GameState).version;
+    await this.changed(table, events);
+    return newVersion;
   }
 
-  /** Stop all timers (server shutdown). */
-  close(): void {
+  /** Stop all timers and wait for pending saves (server shutdown). */
+  async close(): Promise<void> {
     for (const table of this.tables.values()) this.clearAutoDeal(table);
+    await Promise.all([...this.tables.values()].map((t) => t.queue));
   }
 
   // --- internals ----------------------------------------------------------------------------
 
-  private requireTable(user: User): Table {
+  private requireTable(user: Actor): Table {
     return this.tableOf(user.id) ?? fail('NOT_AT_TABLE', "You're not at a table");
   }
 
-  private requirePlaying(user: User): Table {
+  private requirePlaying(user: Actor): Table {
     const table = this.requireTable(user);
     if (table.status !== 'playing' || !table.game) {
       fail('GAME_NOT_STARTED', 'No game is in progress');
@@ -265,7 +304,7 @@ export class TableService {
     return table;
   }
 
-  private requireCreator(user: User): Table {
+  private requireCreator(user: Actor): Table {
     const table = this.requireTable(user);
     if (table.creatorId !== user.id) fail('NOT_CREATOR', 'Only the table creator can do that');
     return table;
@@ -304,7 +343,7 @@ export class TableService {
       if (table.status !== 'playing' || game?.phase !== 'awaitingDeal' || !dealer) return;
       try {
         const events = this.applyGame(table, { type: 'deal', playerId: dealer.id });
-        this.changed(table, events);
+        void this.changed(table, events);
       } catch (error) {
         this.options.onError(error);
       }
@@ -334,19 +373,46 @@ export class TableService {
   }
 
   /** Joining or creating a table quietly takes you away from one that has finished. */
-  private leaveFinishedTable(user: User): void {
+  private leaveFinishedTable(user: Actor): Promise<void> {
     const table = this.tableOf(user.id);
-    if (table && !isActive(table.status)) {
-      this.detach(table, user.id);
-      this.changed(table, [], [{ userId: user.id, reason: 'left' }]);
-    }
+    if (!table || isActive(table.status)) return Promise.resolve();
+    this.detach(table, user.id);
+    return this.changed(table, [], [{ userId: user.id, reason: 'left' }]);
   }
 
+  /**
+   * Record a change: save a snapshot taken now, then broadcast, on the table's queue. If saving
+   * fails the error is reported and play carries on from memory.
+   */
   private changed(
     table: Table,
     events: GameEvent[] = [],
     departed: TableChange['departed'] = [],
-  ): void {
-    this.options.onChange({ table, events, departed });
+  ): Promise<void> {
+    const snapshot = {
+      id: table.id,
+      name: table.name,
+      creatorId: table.creatorId,
+      status: table.status,
+      memberIds: [...table.members.keys()],
+      game: table.game,
+      events,
+      firstSeq: table.eventCount,
+    };
+    table.eventCount += events.length;
+    return this.enqueue(table, async () => {
+      try {
+        await this.options.store.save(snapshot);
+      } catch (error) {
+        this.options.onError(error);
+      }
+      this.options.onChange({ table, events, departed });
+    });
+  }
+
+  private enqueue(table: Table, task: () => Promise<void>): Promise<void> {
+    const run = table.queue.then(task).catch((error: unknown) => this.options.onError(error));
+    table.queue = run;
+    return run;
   }
 }

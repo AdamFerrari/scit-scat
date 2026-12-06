@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–2 are done. Phase 3 is built and tested; its exit criteria need a real play-test on phones.
+**Status:** Phases 0–3 are done. Phase 4 is built and tested; Google sign-in needs an OAuth client from Google Cloud Console.
 
 ---
 
@@ -195,36 +195,40 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 
 ### Database
 
-- [ ] Drizzle setup and connection
-- [ ] Migrations for `users`, `sessions`, `tables`, `table_players`, `games`, `game_events`
-- [ ] Migration script, and test-database setup for integration tests
+- [x] Drizzle setup and connection (`postgres` driver)
+- [x] Migrations for `users`, `sessions`, `tables`, `table_players`, `games`, `game_events` (`pnpm --filter @scit-scat/server db:migrate`)
+- [x] Test-database setup: server tests run against `scitscat_test`, wiped between tests; CI runs a Postgres service
 
 ### Auth
 
-- [ ] Google OAuth client (dev) and the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` settings
-- [ ] Google sign-in (authorization code flow with PKCE); require `email_verified`
-- [ ] Create or update the user on login; server-side session in an httpOnly, Secure, SameSite=Lax cookie
-- [ ] Logout and session expiry
-- [ ] Authenticate the socket handshake from the session cookie and check `Origin`
-- [ ] Restrict the dev login to e2e tests only
+- [ ] Google OAuth client created in Google Cloud Console and its id and secret added to `.env` (needs you; see README)
+- [x] Google sign-in (authorization code flow with PKCE, state and nonce); requires `email_verified`; tested against a fake Google
+- [x] Create or update the user on login; server-side session in an httpOnly, SameSite=Lax cookie (Secure over https); only a hash of the token is stored
+- [x] Logout and session expiry (`SESSION_DAYS`, default 30); a new session on every login
+- [x] Authenticate the socket handshake from the session cookie and check `Origin`
+- [x] Dev login only when `DEV_LOGIN=true` (for local play-testing and automated tests); refused in production
 
 ### Roles
 
-- [ ] `OWNER_EMAIL` setting; owner detection (the owner also has admin rights)
-- [ ] Enforce roles on table creation and admin actions
-- [ ] Owner admin page: user list (name, email, role, last login) with promote and demote
+- [x] `OWNER_EMAIL` setting; owner detection (the owner is always an admin)
+- [x] Only admins can create tables; promotions take effect without signing in again
+- [x] Owner page: user list (name, email, role, last sign-in) with Make admin / Remove admin
 
 ### Persistence
 
-- [ ] Save tables and their players
-- [ ] Save a game snapshot and append events after every action
-- [ ] Reload active games when the server starts
+- [x] Save tables and their members
+- [x] Save a game snapshot and append events after every action, before acknowledging it
+- [x] Reload tables in the lobby or playing when the server starts (with a fresh auto-deal deadline)
+
+### Also done
+
+- [x] Cross-site protection on state-changing HTTP requests (Origin must match Host); the Vite dev proxy now keeps the browser's Host so this behaves as in production
 
 ### Exit criteria
 
-- [ ] Google login works; the owner promotes a second account to admin
-- [ ] That admin creates a table that a plain player joins
-- [ ] Restarting the server mid-game resumes the game where it left off
+- [ ] Google login works; the owner promotes a second account to admin (needs the Google OAuth client)
+- [x] That admin creates a table that a plain player joins (automated tests, with dev login)
+- [x] Restarting the server mid-game resumes the game where it left off (automated test)
 
 ---
 

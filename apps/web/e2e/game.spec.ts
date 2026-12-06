@@ -6,11 +6,14 @@ async function snap(page: Page, name: string): Promise<void> {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
-async function newPlayer(browser: Browser, name: string): Promise<Page> {
+async function newPlayer(browser: Browser, name: string, admin = false): Promise<Page> {
   const context = await browser.newContext(test.info().project.use);
   const page = await context.newPage();
   await page.goto('/');
+  await expect(page.getByLabel('Your name')).toBeVisible();
+  if (name.startsWith('Pat')) await snap(page, '0-login');
   await page.getByLabel('Your name').fill(name);
+  if (admin) await page.getByLabel('Admin (can host tables)').check();
   await page.getByRole('button', { name: 'Play' }).click();
   await expect(page.getByRole('heading', { name: 'Join a table' })).toBeVisible();
   return page;
@@ -40,8 +43,10 @@ async function nextTurn(pages: Page[]): Promise<Page | 'roundOver'> {
 }
 
 test('three players on phones create a table, deal, and play a round', async ({ browser }) => {
-  const names = ['Ann', 'Bob', 'Cy'];
-  const [host, ...guests] = await Promise.all(names.map((n) => newPlayer(browser, n)));
+  // Unique names per run, since each phone size runs this test against the same database.
+  const suffix = test.info().project.name === 'phone' ? '' : ' S';
+  const names = ['Ann', 'Bob', 'Cy'].map((n) => n + suffix);
+  const [host, ...guests] = await Promise.all(names.map((n, i) => newPlayer(browser, n, i === 0)));
   const pages = [host!, ...guests];
   const tableName = `Game ${Date.now()}`;
 
@@ -118,8 +123,15 @@ test('three players on phones create a table, deal, and play a round', async ({ 
   expect(nextDealers).toBe(1);
 });
 
+test('players without admin rights can only join tables', async ({ browser }) => {
+  const page = await newPlayer(browser, `Pat ${test.info().project.name}`);
+  await expect(page.getByRole('heading', { name: 'Host a new table' })).toHaveCount(0);
+  await expect(page.getByText('Ask an admin for the name of a table to join.')).toBeVisible();
+  await snap(page, '0-player-home');
+});
+
 test('joining a table that does not exist shows a clear error', async ({ browser }) => {
-  const page = await newPlayer(browser, 'Dee');
+  const page = await newPlayer(browser, `Dee ${test.info().project.name}`);
   await page.getByLabel('Table name', { exact: true }).fill('No Such Table');
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('alert').first()).toContainText('No table called "No Such Table"');

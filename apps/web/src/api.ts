@@ -1,8 +1,40 @@
-// HTTP calls for login. Game traffic goes over the socket (see store/connection.ts).
+// HTTP calls for signing in and the owner's user management. Game traffic goes over the socket
+// (see store/connection.ts).
+
+export type Role = 'player' | 'admin';
 
 export interface Me {
   id: string;
   name: string;
+  email: string;
+  role: Role;
+  isOwner: boolean;
+  isAdmin: boolean;
+}
+
+export interface UserListing extends Me {
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface AuthOptions {
+  google: boolean;
+  devLogin: boolean;
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...init,
+    headers: init.body ? { 'content-type': 'application/json' } : undefined,
+  });
+  const body = (await res.json().catch(() => null)) as T | { error?: { message?: string } } | null;
+  if (!res.ok) {
+    const message =
+      body && typeof body === 'object' && 'error' in body ? body.error?.message : undefined;
+    throw new Error(message ?? `Server error (${res.status})`);
+  }
+  return body as T;
 }
 
 export async function fetchMe(): Promise<Me | null> {
@@ -12,20 +44,14 @@ export async function fetchMe(): Promise<Me | null> {
   return (await res.json()) as Me;
 }
 
-export async function devLogin(name: string): Promise<Me> {
-  const res = await fetch('/api/dev/login', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  const body = (await res.json()) as Me | { error: { message: string } };
-  if (!res.ok || 'error' in body) {
-    throw new Error('error' in body ? body.error.message : `Server error (${res.status})`);
-  }
-  return body;
-}
+export const fetchAuthOptions = () => call<AuthOptions>('/api/auth/options');
 
-export async function devLogout(): Promise<void> {
-  await fetch('/api/dev/logout', { method: 'POST', credentials: 'same-origin' });
-}
+export const devLogin = (name: string, admin: boolean) =>
+  call<Me>('/api/dev/login', { method: 'POST', body: JSON.stringify({ name, admin }) });
+
+export const logout = () => call<{ ok: true }>('/auth/logout', { method: 'POST' });
+
+export const listUsers = () => call<UserListing[]>('/api/admin/users');
+
+export const setRole = (id: string, role: Role) =>
+  call<Me>(`/api/admin/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) });

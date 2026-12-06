@@ -11,26 +11,39 @@ import type {
 } from '@scit-scat/protocol';
 import { buildApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
+import { TEST_DATABASE_URL } from './database.ts';
 
 export interface TestServer {
   url: string;
   close: () => Promise<void>;
 }
 
-/** Start the real server on a random local port. */
+/** Start the real server, with the test database and dev login, on a random local port. */
 export async function startServer(env: Record<string, string> = {}): Promise<TestServer> {
-  const app = await buildApp(loadConfig({ NODE_ENV: 'test', AUTO_DEAL_MS: '60000', ...env }));
+  const app = await buildApp(
+    loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: TEST_DATABASE_URL,
+      DEV_LOGIN: 'true',
+      AUTO_DEAL_MS: '60000',
+      ...env,
+    }),
+  );
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address() as AddressInfo;
   return { url: `http://127.0.0.1:${port}`, close: () => app.close() };
 }
 
-/** Dev-login over HTTP and return the session cookie. */
-export async function login(url: string, name: string): Promise<{ cookie: string; id: string }> {
+/** Dev-login over HTTP (as an admin unless told otherwise) and return the session cookie. */
+export async function login(
+  url: string,
+  name: string,
+  admin = true,
+): Promise<{ cookie: string; id: string }> {
   const res = await fetch(`${url}/api/dev/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, admin }),
   });
   if (!res.ok) throw new Error(`login failed: ${res.status}`);
   const cookie = res.headers.getSetCookie()[0]?.split(';')[0];

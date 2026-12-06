@@ -12,6 +12,7 @@ export type AppErrorCode =
   | 'ALREADY_AT_TABLE'
   | 'NOT_AT_TABLE'
   | 'NOT_CREATOR'
+  | 'NOT_ADMIN'
   | 'NOT_ENOUGH_PLAYERS'
   | 'GAME_NOT_STARTED'
   | 'NOT_A_PLAYER'

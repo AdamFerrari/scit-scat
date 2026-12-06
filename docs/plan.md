@@ -81,7 +81,8 @@ scit-scat/
 
 ### 3.2 Server (`apps/server`)
 
-- **HTTP routes:** `/auth/google`, `/auth/google/callback`, `/auth/logout`, `/api/me`, `/api/tables` (admin), `/api/admin/users` (owner only), `/healthz`.
+- **HTTP routes:** `/auth/google` and `/auth/google/callback` (Google sign-in), `/auth/logout`, `/api/me`, `/api/auth/options` (which sign-in methods are on), `/api/dev/login` (only with `DEV_LOGIN=true`), `/api/admin/users` and `/api/admin/users/:id/role` (owner only), `/healthz`. Table management happens over the socket rather than HTTP.
+- **Sessions:** a random token in an httpOnly, SameSite=Lax cookie (Secure over https). Postgres stores only its SHA-256 hash.
 - **Socket events** (types in `packages/protocol`): client-to-server requests are `table:create`, `table:join`, `table:leave`, `table:start`, `table:cancel`, `table:kick`, `game:resign` and `game:action` (deal, draw from discard or stock, discard, knock). Each is Zod-validated and answered through a Socket.IO acknowledgement, `{ ok: true }` or `{ ok: false, error: { code, message } }`. The server pushes `table:state` (that user's own view of their table, or `null` when they're not at one) and `game:events` (public events for the action feed). Every move carries the game version the client last saw, and the server rejects stale moves so double-taps don't cause problems.
 - **Concurrency:** all table logic lives in `TableService` and is synchronous, so each request runs to completion before the next. Once persistence makes this async (Phase 4), a per-table queue goes in front of it. After each applied action the server persists the new state snapshot and events (Phase 4), then sends each member their own view.
 - **Recovery:** on startup, active tables are reloaded from their latest snapshot.

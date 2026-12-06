@@ -1,15 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io } from 'socket.io-client';
 import { HealthResponse } from '@scit-scat/protocol';
-import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
+import { resetDatabase } from './test/database.ts';
 import { Client, login, startServer, type TestServer } from './test/harness.ts';
 
-const PROD_SECRET = 'a-real-production-secret-that-is-long-enough';
+const PROD = {
+  NODE_ENV: 'production',
+  COOKIE_SECRET: 'a-real-production-secret-that-is-long-enough',
+  PUBLIC_URL: 'https://scitscat.example',
+  GOOGLE_CLIENT_ID: 'id',
+  GOOGLE_CLIENT_SECRET: 'secret',
+  OWNER_EMAIL: 'Owner@Example.com',
+};
 
 describe('HTTP', () => {
   let server: TestServer;
   beforeAll(async () => {
+    await resetDatabase();
     server = await startServer();
   });
   afterAll(() => server.close());
@@ -24,52 +32,16 @@ describe('HTTP', () => {
     expect((await fetch(`${server.url}/nope`)).status).toBe(404);
   });
 
-  it('dev login sets a signed, httpOnly cookie that /api/me accepts', async () => {
-    const res = await fetch(`${server.url}/api/dev/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: '  Ann   Lee ' }),
-    });
-    expect(res.status).toBe(200);
-    const setCookie = res.headers.getSetCookie()[0] ?? '';
-    expect(setCookie).toMatch(/HttpOnly/i);
-    expect(setCookie).toMatch(/SameSite=Lax/i);
-
-    const cookie = setCookie.split(';')[0] ?? '';
-    const me = await fetch(`${server.url}/api/me`, { headers: { cookie } });
-    expect(await me.json()).toMatchObject({ name: 'Ann Lee' });
-  });
-
-  it('dev login rejects bad names', async () => {
-    for (const name of ['', '   ', 'x'.repeat(25), 'bad\u0007name']) {
-      const res = await fetch(`${server.url}/api/dev/login`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name }),
-      });
-      expect(res.status, JSON.stringify(name)).toBe(400);
-    }
-  });
-
-  it('/api/me rejects missing and forged cookies', async () => {
-    expect((await fetch(`${server.url}/api/me`)).status).toBe(401);
-    const forged = `dev_user=${encodeURIComponent(JSON.stringify({ id: 'x', name: 'Mallory' }))}`;
-    expect((await fetch(`${server.url}/api/me`, { headers: { cookie: forged } })).status).toBe(401);
-
-    const { cookie } = await login(server.url, 'Ann');
-    const tampered = cookie.replace(
-      /dev_user=[^.]*/,
-      'dev_user=' + encodeURIComponent('{"id":"y","name":"Eve"}'),
-    );
-    expect((await fetch(`${server.url}/api/me`, { headers: { cookie: tampered } })).status).toBe(
-      401,
-    );
+  it('tells the login page which sign-in methods exist', async () => {
+    const res = await fetch(`${server.url}/api/auth/options`);
+    expect(await res.json()).toEqual({ google: false, devLogin: true });
   });
 });
 
 describe('Socket.IO handshake', () => {
   let server: TestServer;
   beforeAll(async () => {
+    await resetDatabase();
     server = await startServer();
   });
   afterAll(() => server.close());
@@ -87,8 +59,11 @@ describe('Socket.IO handshake', () => {
       });
     });
 
-  it('rejects connections without a login', async () => {
+  it('rejects connections without a session', async () => {
     expect(await connectError({ transports: ['websocket'] })).toBe('NOT_LOGGED_IN');
+    expect(
+      await connectError({ transports: ['websocket'], extraHeaders: { cookie: 'sid=made-up' } }),
+    ).toBe('NOT_LOGGED_IN');
   });
 
   it('rejects connections from another site', async () => {
@@ -100,7 +75,7 @@ describe('Socket.IO handshake', () => {
     expect(result).not.toBe('connected');
   });
 
-  it('accepts a logged-in user and sends their (empty) table state', async () => {
+  it('accepts a signed-in user and sends their (empty) table state', async () => {
     const client = await Client.connect(server, 'Ann');
     expect(client.state).toBeNull();
     client.close();
@@ -114,7 +89,9 @@ describe('configuration', () => {
       HOST: '127.0.0.1',
       PORT: 3000,
       AUTO_DEAL_MS: 30_000,
-      devLogin: true,
+      DEV_LOGIN: false,
+      googleLogin: false,
+      secureCookies: false,
     });
   });
 
@@ -122,20 +99,20 @@ describe('configuration', () => {
     expect(() => loadConfig({ PORT: 'abc' })).toThrow(/Invalid environment configuration/);
   });
 
-  it('requires a real cookie secret in production', () => {
-    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/COOKIE_SECRET/);
-    expect(loadConfig({ NODE_ENV: 'production', COOKIE_SECRET: PROD_SECRET }).devLogin).toBe(false);
+  it('accepts a complete production configuration', () => {
+    const config = loadConfig(PROD);
+    expect(config).toMatchObject({ googleLogin: true, secureCookies: true, DEV_LOGIN: false });
+    expect(config.OWNER_EMAIL).toBe('owner@example.com');
   });
 
-  it('never offers the dev login in production', async () => {
-    const app = await buildApp(loadConfig({ NODE_ENV: 'production', COOKIE_SECRET: PROD_SECRET }));
-    app.log.level = 'silent';
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/dev/login',
-      payload: { name: 'Ann' },
-    });
-    expect(res.statusCode).toBe(404);
-    await app.close();
+  it.each([
+    ['COOKIE_SECRET', { COOKIE_SECRET: undefined }],
+    ['DEV_LOGIN', { DEV_LOGIN: 'true' }],
+    ['PUBLIC_URL', { PUBLIC_URL: 'http://scitscat.example' }],
+    ['GOOGLE_CLIENT_ID', { GOOGLE_CLIENT_SECRET: undefined }],
+    ['GOOGLE_TOKEN_URL', { GOOGLE_TOKEN_URL: 'http://fake.example/token' }],
+    ['OWNER_EMAIL', { OWNER_EMAIL: undefined }],
+  ])('refuses to start in production with a bad %s', (key, change) => {
+    expect(() => loadConfig({ ...PROD, ...change })).toThrow(new RegExp(key));
   });
 });

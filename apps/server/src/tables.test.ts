@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetDatabase } from './test/database.ts';
 import { Client, startGame, startServer, tableOf, type TestServer } from './test/harness.ts';
 
 let server: TestServer;
 const clients: Client[] = [];
 
 beforeEach(async () => {
+  await resetDatabase();
   server = await startServer();
 });
 afterEach(async () => {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { devLogout, fetchMe, type Me } from './api.ts';
+import { fetchMe, logout, type Me } from './api.ts';
 import { Game } from './components/Game.tsx';
 import { Home } from './components/Home.tsx';
 import { Lobby } from './components/Lobby.tsx';
 import { Login } from './components/Login.tsx';
+import { Users } from './components/Users.tsx';
 import { GameConnection } from './store/connection.ts';
 import { ConnectionContext, MeContext, useConnection, useSnapshot } from './store/context.tsx';
 
@@ -24,7 +25,9 @@ export function App() {
     <Session
       me={me}
       onLogout={() => {
-        void devLogout().then(() => setMe(null));
+        void logout()
+          .catch(() => undefined)
+          .then(() => setMe(null));
       }}
     />
   );
@@ -49,6 +52,7 @@ function Session({ me, onLogout }: { me: Me; onLogout: () => void }) {
 function Screens({ onLogout }: { onLogout: () => void }) {
   const connection = useConnection();
   const { status, table, error } = useSnapshot();
+  const [managingUsers, setManagingUsers] = useState(false);
 
   useEffect(() => {
     if (status === 'loggedOut') onLogout();
@@ -56,8 +60,10 @@ function Screens({ onLogout }: { onLogout: () => void }) {
 
   let screen;
   if (table === undefined) screen = <Splash text="Connecting…" />;
-  else if (table === null) screen = <Home onLogout={onLogout} />;
-  else if (table.status === 'lobby') screen = <Lobby table={table} />;
+  else if (managingUsers) screen = <Users onBack={() => setManagingUsers(false)} />;
+  else if (table === null) {
+    screen = <Home onLogout={onLogout} onManageUsers={() => setManagingUsers(true)} />;
+  } else if (table.status === 'lobby') screen = <Lobby table={table} />;
   else screen = <Game table={table} />;
 
   return (

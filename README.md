@@ -23,19 +23,22 @@ Workspace packages export their TypeScript source directly. The server runs `.ts
 
 - Node.js 24 or newer (see `.nvmrc`)
 - pnpm (`npm install -g pnpm`)
-- Postgres, needed from Phase 4 onward. Use either:
+- Postgres. Use either:
   - Docker: `docker compose up -d`
-  - Postgres.app on macOS: create the user and database once, to match `.env.example`:
+  - Postgres.app on macOS: create the role and the two databases once, to match `.env.example`:
     ```sh
     psql -d postgres -c "CREATE ROLE scitscat LOGIN PASSWORD 'scitscat';"
     psql -d postgres -c "CREATE DATABASE scitscat OWNER scitscat;"
+    psql -d postgres -c "CREATE DATABASE scitscat_test OWNER scitscat;"
     ```
+    (`scitscat_test` is used by the automated tests, which wipe it.)
 
 ## Getting started
 
 ```sh
 pnpm install
 cp .env.example .env
+pnpm --filter @scit-scat/server db:migrate
 pnpm dev
 ```
 
@@ -50,17 +53,38 @@ pnpm dev:lan
 
 Vite prints a `Network:` address such as `http://192.168.1.20:5173`. Open it on each phone (they must be on the same Wi-Fi). Everyone picks a name, one person creates a table, and the others join it by typing its name. Your computer's firewall may ask to allow incoming connections for Node.
 
+## Setting up Google sign-in
+
+Sign-in uses Google. Until it's set up, `DEV_LOGIN=true` in `.env` lets you sign in with just a name.
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create a project (e.g. "Scit Scat").
+2. Open **Google Auth Platform** (APIs & Services → OAuth consent screen) and fill in:
+   - **Branding:** app name and your support email.
+   - **Audience:** External. While the app is in _Testing_, only the Google accounts you list as test users can sign in, which suits a game among friends.
+   - **Data access:** the `openid`, `email` and `profile` scopes. They need no verification.
+3. Under **Clients**, create an **OAuth client ID** of type **Web application**, with this authorized redirect URI:
+   - `http://localhost:5173/auth/google/callback`
+
+   Add your production address (`https://<your domain>/auth/google/callback`) when you deploy.
+
+4. Copy the client ID and secret into `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, set `OWNER_EMAIL` to your Google email, and restart `pnpm dev`.
+
+Sign in as the owner, then use **Manage users** to make other people admins (admins can host tables).
+
+Google only redirects to `localhost` or a public https address, so phones on your Wi-Fi (`pnpm dev:lan`) can't use Google sign-in. Use the dev login for play-testing on phones.
+
 ## Scripts
 
-| Command                               | What it does                                                                                                                     |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                            | Run the server (watch mode) and the Vite dev server                                                                              |
-| `pnpm test`                           | Run all Vitest tests (`pnpm test:watch` for watch mode)                                                                          |
-| `pnpm lint`                           | ESLint across the repo                                                                                                           |
-| `pnpm typecheck`                      | `tsc --noEmit` in every package                                                                                                  |
-| `pnpm e2e`                            | Playwright end-to-end tests on phone-sized browsers (first run: `pnpm --filter @scit-scat/web exec playwright install chromium`) |
-| `pnpm build`                          | Production build (currently the web app)                                                                                         |
-| `pnpm format`                         | Format with Prettier (`format:check` to verify)                                                                                  |
-| `pnpm --filter @scit-scat/engine sim` | Play bot games and check the engine's invariants (`--help`-style options in `packages/engine/src/sim/cli.ts`)                    |
+| Command                                      | What it does                                                                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                   | Run the server (watch mode) and the Vite dev server                                                                              |
+| `pnpm test`                                  | Run all Vitest tests (`pnpm test:watch` for watch mode)                                                                          |
+| `pnpm lint`                                  | ESLint across the repo                                                                                                           |
+| `pnpm typecheck`                             | `tsc --noEmit` in every package                                                                                                  |
+| `pnpm e2e`                                   | Playwright end-to-end tests on phone-sized browsers (first run: `pnpm --filter @scit-scat/web exec playwright install chromium`) |
+| `pnpm --filter @scit-scat/server db:migrate` | Apply database migrations (`db:generate` creates a new one after a schema change)                                                |
+| `pnpm build`                                 | Production build (currently the web app)                                                                                         |
+| `pnpm format`                                | Format with Prettier (`format:check` to verify)                                                                                  |
+| `pnpm --filter @scit-scat/engine sim`        | Play bot games and check the engine's invariants (`--help`-style options in `packages/engine/src/sim/cli.ts`)                    |
 
 CI (`.github/workflows/ci.yml`) runs format check, lint, typecheck, test and build on every push to `main` and on every pull request.

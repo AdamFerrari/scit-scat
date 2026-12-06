@@ -133,6 +133,80 @@ h2 {
   color: #fecaca;
 }
 
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--tap);
+}
+
+.checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.dev-login {
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  padding-top: 0.75rem;
+}
+
+.dev-login:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.button--google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.center {
+  text-align: center;
+}
+
+.users {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.users__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.users__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.users__who .tag {
+  align-self: flex-start;
+  margin: 0.2rem 0;
+}
+
+.users__email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.users__seen {
+  font-size: 0.8rem;
+}
+
 .form__note {
   font-size: 0.85rem;
   color: var(--muted);
