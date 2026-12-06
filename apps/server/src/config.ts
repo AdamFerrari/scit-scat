@@ -24,6 +24,14 @@ const Env = z
      * add; entries further back can be forged by the client, so they're ignored.
      */
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    /**
+     * A header the proxy sets to the client's IP address (Fly.io: `fly-client-ip`). Only used when
+     * TRUST_PROXY is set, since anyone can send it straight to the server otherwise.
+     */
+    CLIENT_IP_HEADER: z
+      .string()
+      .default('')
+      .transform((v) => v.trim().toLowerCase()),
     /** The built web app to serve. Defaults to apps/web/dist in production; off otherwise. */
     WEB_DIST: z.string().default(''),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
@@ -32,8 +40,15 @@ const Env = z
     COOKIE_SECRET: z.string().min(32).default(DEV_COOKIE_SECRET),
     /** The address people use to reach the app; Google redirects back to it after sign-in. */
     PUBLIC_URL: z.string().url().default('http://localhost:5173'),
-    GOOGLE_CLIENT_ID: z.string().default(''),
-    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    // Trimmed: a stray space or line break pasted into a secret is invisible but breaks sign-in.
+    GOOGLE_CLIENT_ID: z
+      .string()
+      .default('')
+      .transform((v) => v.trim()),
+    GOOGLE_CLIENT_SECRET: z
+      .string()
+      .default('')
+      .transform((v) => v.trim()),
     /** Overridable so tests can stand in for Google. */
     GOOGLE_AUTH_URL: z.string().url().default('https://accounts.google.com/o/oauth2/v2/auth'),
     GOOGLE_TOKEN_URL: z.string().url().default('https://oauth2.googleapis.com/token'),

@@ -37,6 +37,10 @@ export function Login({ onLoggedIn }: { onLoggedIn: (me: Me) => void }) {
         )}
         {options?.devLogin && <DevLogin onLoggedIn={onLoggedIn} onError={setError} />}
       </div>
+      <p className="muted center">
+        Play the classic card game with friends, on your phone or computer.{' '}
+        <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a>
+      </p>
     </main>
   );
 }

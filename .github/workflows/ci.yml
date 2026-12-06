@@ -4,12 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The deploy workflow runs all of this first, and only deploys if it passes.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -84,3 +86,48 @@ jobs:
           name: playwright-traces
           path: apps/web/test-results/
           retention-days: 7
+
+  # The production image: build it, migrate a fresh database with it, run it in production mode,
+  # and smoke check it from outside, as the deploy will.
+  docker:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: scitscat
+          POSTGRES_PASSWORD: scitscat
+          POSTGRES_DB: scitscat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scitscat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://scitscat:scitscat@localhost:5432/scitscat
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: docker build --tag scit-scat .
+      - name: Migrate (as the deploy's release command does)
+        run: docker run --rm --network host -e DATABASE_URL scit-scat node apps/server/src/db/migrate-cli.ts
+      - name: Start the server in production mode
+        run: |
+          docker run --detach --name app --network host \
+            -e DATABASE_URL \
+            -e PUBLIC_URL=https://scit-scat.com \
+            -e COOKIE_SECRET=ci-only-cookie-secret-not-used-anywhere-else \
+            -e GOOGLE_CLIENT_ID=ci -e GOOGLE_CLIENT_SECRET=ci -e OWNER_EMAIL=ci@example.com \
+            -e TRUST_PROXY=1 -e CLIENT_IP_HEADER=fly-client-ip \
+            scit-scat
+      - name: Smoke check
+        run: node apps/server/src/smoke/smoke-cli.ts http://127.0.0.1:8080 --host scit-scat.com --proto https
+      - name: Server logs
+        if: always()
+        run: docker logs app
+      - name: The image runs as a non-root user
+        run: test "$(docker run --rm scit-scat id -u)" != "0"

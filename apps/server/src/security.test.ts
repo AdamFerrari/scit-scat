@@ -84,6 +84,39 @@ describe('security headers', () => {
   });
 });
 
+describe('one canonical address in production', () => {
+  it('sends page loads at another host name (www, the fly.dev name) to PUBLIC_URL', async () => {
+    const server = await start(production());
+    // The test server is reached as 127.0.0.1, which isn't scitscat.example.
+    const res = await fetch(`${server.url}/?join=1`, {
+      headers: { 'x-forwarded-proto': 'https' },
+      redirect: 'manual',
+    });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://scitscat.example/?join=1');
+    const probe = await fetch(`${server.url}/readyz`, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    expect(probe.status).toBe(200);
+  });
+});
+
+describe('client IP behind a proxy', () => {
+  it('rate limits by the header the proxy sets (Fly-Client-IP), not the connecting address', async () => {
+    const server = await start({
+      TRUST_PROXY: '1',
+      CLIENT_IP_HEADER: 'Fly-Client-IP',
+      RATE_LIMIT_HTTP: '2',
+    });
+    const from = (ip: string) =>
+      fetch(`${server.url}/api/auth/options`, { headers: { 'fly-client-ip': ip } });
+    expect((await from('203.0.113.1')).status).toBe(200);
+    expect((await from('203.0.113.1')).status).toBe(200);
+    expect((await from('203.0.113.1')).status).toBe(429);
+    expect((await from('203.0.113.2')).status).toBe(200);
+  });
+});
+
 describe('origin allow-list', () => {
   it('in production only PUBLIC_URL counts as our origin, for requests and sockets', async () => {
     const server = await start(production());

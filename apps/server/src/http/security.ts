@@ -22,12 +22,18 @@ export function allowedOrigin(config: Config, origin: string, host: string | und
 }
 
 /**
- * The client's IP address for a raw Node request (the socket handshake), matching how Fastify
- * works it out with `trustProxy` set to a hop count: skip back past the trusted proxies.
+ * The client's IP address, for rate limits and logs. Behind a proxy that names the client in a
+ * header of its own (CLIENT_IP_HEADER, e.g. Fly.io's `fly-client-ip`), use that. Otherwise skip
+ * back TRUST_PROXY hops through X-Forwarded-For (the same rule as Fastify's `trustProxy: n`).
  */
 export function clientIp(config: Config, req: IncomingMessage): string {
   const direct = req.socket.remoteAddress ?? 'unknown';
   if (config.TRUST_PROXY === 0) return direct;
+  if (config.CLIENT_IP_HEADER) {
+    const value = req.headers[config.CLIENT_IP_HEADER];
+    const ip = (Array.isArray(value) ? value[0] : value)?.trim();
+    if (ip) return ip;
+  }
   const header = req.headers['x-forwarded-for'];
   const forwarded = (Array.isArray(header) ? header.join(',') : (header ?? ''))
     .split(',')
@@ -77,10 +83,17 @@ export async function registerSecurity(app: FastifyInstance, config: Config): Pr
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
 
-  // Behind a TLS-terminating proxy, send anyone who arrives over plain http to https.
-  if (https && config.NODE_ENV === 'production') {
+  // In production there's one address: https on PUBLIC_URL's host. Send page loads that arrive
+  // over plain http (behind a TLS-terminating proxy), or at another name for the app (www, the
+  // host's own app domain), there instead. Health probes are left alone.
+  if (config.NODE_ENV === 'production') {
+    const publicHost = new URL(config.publicOrigin).host;
     app.addHook('onRequest', async (request, reply) => {
-      if (request.protocol === 'http' && !PROBE_PATHS.has(request.url)) {
+      if (PROBE_PATHS.has(request.url.split('?')[0] ?? '')) return;
+      const wrongProtocol = https && request.protocol === 'http';
+      const navigation = request.method === 'GET' || request.method === 'HEAD';
+      const wrongHost = navigation && request.headers.host !== publicHost;
+      if (wrongProtocol || wrongHost) {
         return reply.redirect(`${config.publicOrigin}${request.url}`, 301);
       }
     });
@@ -91,6 +104,7 @@ export async function registerSecurity(app: FastifyInstance, config: Config): Pr
     max: config.RATE_LIMIT_HTTP || 1,
     timeWindow: 60_000,
     allowList: (request) => PROBE_PATHS.has(request.url),
+    keyGenerator: (request) => clientIp(config, request.raw),
     errorResponseBuilder: (_request, context) => ({
       statusCode: context.statusCode,
       error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a moment and try again.' },

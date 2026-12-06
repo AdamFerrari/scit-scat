@@ -1,0 +1,63 @@
+# Fly.io configuration for production (https://scit-scat.com).
+# Reference: https://fly.io/docs/reference/configuration/
+#
+# Decision 24 (docs/plan.md §7): exactly ONE server instance. Games live in its memory. Never
+# scale above one Machine, never enable autoscaling, and never use the "bluegreen" or "canary"
+# deploy strategies, which run old and new side by side.
+
+app = "scit-scat"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+# Time to finish saving games and close sockets before the Machine is stopped.
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Migrations run first, in a temporary Machine with the app's secrets; if they fail, the
+  # deploy stops and the running version is untouched.
+  release_command = "node apps/server/src/db/migrate-cli.ts"
+  # One by one, each Machine is taken down and replaced. With our single Machine that means
+  # stop the old one, then start the new one: never two at once.
+  strategy = "rolling"
+
+[env]
+  NODE_ENV = "production"
+  PUBLIC_URL = "https://scit-scat.com"
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  LOG_LEVEL = "info"
+  # Fly's proxy sits in front, and names the client in its own header.
+  TRUST_PROXY = "1"
+  CLIENT_IP_HEADER = "fly-client-ip"
+  # Set as secrets instead (fly secrets set …): DATABASE_URL, COOKIE_SECRET,
+  # GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAIL.
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always on: no auto-stop (players hold WebSockets, and a cold start would greet the first
+  # visitor with a delay).
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 500
+    hard_limit = 1000
+
+  # Readiness: the database answers and the server isn't shutting down.
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/readyz"
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

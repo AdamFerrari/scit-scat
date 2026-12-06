@@ -10,7 +10,7 @@ import { SessionRepository } from './auth/sessions.ts';
 import { UserRepository } from './auth/users.ts';
 import type { Config } from './config.ts';
 import { connectDatabase } from './db/client.ts';
-import { registerSecurity } from './http/security.ts';
+import { clientIp, registerSecurity } from './http/security.ts';
 import { attachRealtime } from './realtime/socket-server.ts';
 import { PostgresTableStore } from './tables/store.ts';
 
@@ -22,10 +22,10 @@ export interface BuildOptions {
 const HOUR = 60 * 60 * 1000;
 
 /** What a request looks like in the logs: never its query string (OAuth codes live there). */
-const requestForLog = (request: FastifyRequest) => ({
+const requestForLog = (config: Config) => (request: FastifyRequest) => ({
   method: request.method,
   path: request.url.split('?')[0],
-  ip: request.ip,
+  ip: clientIp(config, request.raw),
 });
 
 /**
@@ -43,7 +43,7 @@ export async function buildApp(
       : {
           level: config.LOG_LEVEL,
           ...(options.logStream ? { stream: options.logStream } : {}),
-          serializers: { req: requestForLog },
+          serializers: { req: requestForLog(config) },
           // Belt and braces: nothing logs these today, and nothing should start to.
           redact: {
             paths: [

@@ -127,7 +127,17 @@ export function registerGoogleLogin(
         }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) return failed(`token endpoint returned ${response.status}`);
+      if (!response.ok) {
+        // Google's error code and description (e.g. invalid_client) say what's wrong; they
+        // never contain the secret or the code.
+        const problem = z
+          .object({ error: z.string().max(100), error_description: z.string().max(300).optional() })
+          .safeParse(await response.json().catch(() => null));
+        const detail = problem.success
+          ? `: ${problem.data.error}${problem.data.error_description ? ` (${problem.data.error_description})` : ''}`
+          : '';
+        return failed(`token endpoint returned ${response.status}${detail}`);
+      }
       const body = z.object({ id_token: z.string() }).parse(await response.json());
       profile = verifyIdToken(body.id_token, config, handshake.data.nonce);
     } catch (error) {

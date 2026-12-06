@@ -1,0 +1,23 @@
+# Only what the image needs; everything else stays out of the build context.
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/blob-report
+.git
+.github
+.env
+.env.*
+*.log
+.DS_Store
+docs
+README.md
+
+# Tests and dev-only tools never ship.
+**/*.test.ts
+**/*.test.tsx
+apps/web/e2e
+apps/server/src/test
+apps/server/src/load
+apps/server/src/smoke

@@ -122,3 +122,15 @@ test('joining a table that does not exist shows a clear error', async ({ browser
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('alert').first()).toContainText('No table called "No Such Table"');
 });
+
+test('the login page links to the privacy policy and terms', async ({ browser }) => {
+  const context = await browser.newContext(test.info().project.use);
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'privacy@scit-scat.com' })).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Terms' }).click();
+  await expect(page.getByRole('heading', { name: 'Terms of service' })).toBeVisible();
+});

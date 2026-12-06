@@ -1,0 +1,47 @@
+name: Deploy
+
+# Production deploys happen only when you choose: push a version tag (git tag v1.2.3 && git push
+# --tags), or press "Run workflow" on the Actions tab. Either way, all of CI runs first.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two deploys at once (decision 24: one server instance), and never cancel one midway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://scit-scat.com
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      # Builds on Fly's remote builder, runs migrations (release_command), then replaces the
+      # single Machine. See fly.toml.
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      # SMOKE_URL (a repository variable) overrides the address, e.g. the fly.dev name before
+      # the domain is set up.
+      - run: node apps/server/src/smoke/smoke-cli.ts "${{ vars.SMOKE_URL || 'https://scit-scat.com' }}" --wait 120

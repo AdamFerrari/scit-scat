@@ -2,7 +2,7 @@
 
 This is a working checklist for [plan.md](plan.md). It follows the same phases, with the scope split into tasks. A phase is done when all of its tasks **and** its exit criteria are checked off. References like "decision 14" point to §6 of the plan.
 
-**Status:** Phases 0–3 and 5 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 6 is done apart from the items that need a host (Phase 7).
+**Status:** Live at https://scit-scat.com since 2026-12-06. Phases 0–3, 5 and 6 are done. Phase 4 is done apart from one check: promoting a second Google account to admin. Phase 7 is deployed; left are a game with friends on phones, a database password change, and a review of error alerting.
 
 ---
 
@@ -289,8 +289,8 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 - [x] Structured logs (pino), with no secrets or hidden cards
 - [x] Error tracking: server errors and players' browser errors go to the logs (a hosted log service with alerts is a Phase 7 task)
 - [x] Separate health and readiness endpoints
-- [ ] Automated Postgres backups (Phase 7: the host's managed Postgres)
-- [ ] Migration step in the deploy pipeline (Phase 7)
+- [x] Automated Postgres backups: Fly Managed Postgres, daily, kept 1 day on the Developer plan (Basic: 10 days and point-in-time restore)
+- [x] Migration step in the deploy pipeline (`release_command` in `fly.toml`; a failed migration stops the deploy)
 
 ### Load
 
@@ -299,20 +299,21 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 ### Exit criteria
 
 - [x] Security checklist completed and reviewed ([security.md](security.md); reviewed 2026-12-05, accepted items agreed)
-- [ ] Full e2e suite green in staging (Phase 7; green locally against the production build with `pnpm e2e:built`)
+- [x] Full e2e suite green in staging: with staging deferred (decision 25), the full suite runs against the production build in CI (`pnpm e2e:built`), and a smoke check runs against production after every deploy
 
 ---
 
 ## Phase 7: Deployment
 
-- [ ] Choose a host (Fly.io or Render recommended)
-- [ ] Multi-stage Dockerfile running as a non-root user; the server serves the built web app
-- [ ] Exactly one server instance per environment (decision 24): autoscaling off, and deploys stop the old instance before starting the new one (no side-by-side "zero-downtime" overlap)
-- [ ] Staging and production environments, with separate databases and Google OAuth clients
-- [ ] Deploy pipeline: merging to `main` deploys to staging; a tagged release deploys to production; migrations run first
-- [ ] Custom domain and TLS
-- [ ] Google OAuth consent screen and redirect URIs for production
-- [ ] Runbook: deploy, roll back, restore from a backup, rotate secrets
+- [x] Choose a host: Fly.io Machines in `iad`, with Fly Managed Postgres on the Developer plan (decision 25)
+- [x] Multi-stage Dockerfile running as a non-root user; the server serves the built web app (CI builds and smoke checks the image on every push)
+- [x] Exactly one server instance per environment (decision 24): autoscaling off, and deploys stop the old instance before starting the new one (no side-by-side "zero-downtime" overlap). `fly.toml`: rolling strategy, always on; deploys use `--ha=false`
+- [ ] Staging environment, with its own database and Google OAuth client: **deferred** (decision 25); production only for now. Adding it later: a second app and `fly.staging.toml`, a second OAuth client, a deploy job, and a secret-gated test login so the browser tests can run there
+- [x] Deploy pipeline: a version tag or "Run workflow" deploys production after all of CI passes; migrations run first (`release_command`); a smoke check runs after (decision 25)
+- [x] Custom domain and TLS: https://scit-scat.com (Porkbun DNS, Let's Encrypt via Fly); `www`, `fly.dev` and http redirect to it
+- [x] Google OAuth consent screen and redirect URIs for production; app published, with a [privacy policy](../apps/web/public/privacy.html) and [terms](../apps/web/public/terms.html)
+- [x] Runbook: deploy, roll back, restore from a backup, rotate secrets ([runbook.md](runbook.md))
+- [ ] Change the production database password (it was shown once during setup)
 - [ ] Review error tracking now that hosting exists: send logs (server errors and players' browser errors) to a log service with alerts, so problems reach us instead of waiting in the logs
 
 ### Exit criteria
