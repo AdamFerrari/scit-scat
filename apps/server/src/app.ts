@@ -118,23 +118,6 @@ export async function buildApp(
 
   const store = new PostgresTableStore(database.db);
 
-  // Housekeeping, at startup and every hour: expired sessions, and chat from long-finished tables.
-  const prune = async () => {
-    try {
-      const sessionCount = await sessions.prune();
-      const chatCount = await store.pruneChat();
-      if (sessionCount + chatCount > 0) {
-        app.log.info({ sessions: sessionCount, chatMessages: chatCount }, 'pruned old records');
-      }
-    } catch (err) {
-      app.log.error({ err }, 'pruning old records failed');
-    }
-  };
-  const pruner = setInterval(() => void prune(), HOUR);
-  pruner.unref();
-  app.addHook('onClose', async () => clearInterval(pruner));
-  void prune();
-
   const { tables } = attachRealtime(app, config, {
     sessions,
     users,
@@ -144,6 +127,28 @@ export async function buildApp(
   const saved = await store.loadActive();
   tables.restore(saved);
   if (saved.length > 0) app.log.info({ count: saved.length }, 'restored tables in progress');
+
+  // Housekeeping, at startup and every hour: expired sessions, chat from long-finished
+  // tables, and single-player games that were never finished.
+  const prune = async () => {
+    try {
+      const sessionCount = await sessions.prune();
+      const chatCount = await store.pruneChat();
+      const soloCount = await tables.cancelForgotten();
+      if (sessionCount + chatCount + soloCount > 0) {
+        app.log.info(
+          { sessions: sessionCount, chatMessages: chatCount, soloGames: soloCount },
+          'pruned old records',
+        );
+      }
+    } catch (err) {
+      app.log.error({ err }, 'pruning old records failed');
+    }
+  };
+  const pruner = setInterval(() => void prune(), HOUR);
+  pruner.unref();
+  app.addHook('onClose', async () => clearInterval(pruner));
+  void prune();
 
   const webApp = config.WEB_DIST !== '';
   if (webApp) await serveWebApp(app, config.WEB_DIST);

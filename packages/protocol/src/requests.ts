@@ -44,6 +44,14 @@ export type CreateTableRequest = z.input<typeof CreateTableRequest>;
 export const JoinTableRequest = z.object({ name: TableName }).strict();
 export type JoinTableRequest = z.input<typeof JoinTableRequest>;
 
+export const MAX_OPPONENTS = 4;
+
+/** Start a single-player game against this many bots. */
+export const StartSoloRequest = z
+  .object({ opponents: z.number().int().min(1).max(MAX_OPPONENTS) })
+  .strict();
+export type StartSoloRequest = z.input<typeof StartSoloRequest>;
+
 export const EmptyRequest = z.object({}).strict();
 export type EmptyRequest = z.input<typeof EmptyRequest>;
 

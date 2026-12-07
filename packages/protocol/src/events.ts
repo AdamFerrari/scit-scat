@@ -7,6 +7,7 @@ import type {
   GameActionRequest,
   JoinTableRequest,
   KickRequest,
+  StartSoloRequest,
 } from './requests.ts';
 
 export type TableStatus = 'lobby' | 'playing' | 'finished' | 'cancelled';
@@ -15,6 +16,8 @@ export interface TableMember {
   id: string;
   name: string;
   connected: boolean;
+  /** An automated opponent in a single-player game. Always connected. */
+  bot: boolean;
 }
 
 /** Everything one user sees about the table they're at. Sent whenever anything changes. */
@@ -24,6 +27,8 @@ export interface TableState {
   status: TableStatus;
   creatorId: string;
   youAreCreator: boolean;
+  /** You're playing against bots, and nobody else can join. */
+  singlePlayer: boolean;
   /** Users at the table, in join order. Includes spectators (players who are out). */
   members: TableMember[];
   /** Your view of the game, or null before play starts. */
@@ -54,8 +59,12 @@ export type Ack<T extends object = object> = (result: AckResult<T>) => void;
 
 export interface ClientToServerEvents {
   'table:create': (req: CreateTableRequest, ack: Ack) => void;
+  /** Start a game against bots, at a table of your own. Anyone signed in can. */
+  'solo:start': (req: StartSoloRequest, ack: Ack) => void;
   'table:join': (req: JoinTableRequest, ack: Ack) => void;
-  /** Leave the table. During play this resigns you from the game first. */
+  /**
+   * Leave the table. During play this resigns you from the game first, or in single player, ends it.
+   */
   'table:leave': (req: EmptyRequest, ack: Ack) => void;
   /** Resign from the game but stay at the table as a spectator. */
   'game:resign': (req: EmptyRequest, ack: Ack) => void;

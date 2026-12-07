@@ -12,6 +12,7 @@ import {
   JoinTableRequest,
   KickRequest,
   type ServerToClientEvents,
+  StartSoloRequest,
 } from '@scit-scat/protocol';
 import { hashToken, type SessionRepository } from '../auth/sessions.ts';
 import type { User } from '../auth/user.ts';
@@ -73,6 +74,8 @@ export function attachRealtime(
 
   const tables = new TableService({
     autoDealMs: config.AUTO_DEAL_MS,
+    botTurnMs: config.BOT_TURN_MS,
+    botDealMs: config.BOT_DEAL_MS,
     rng: deps.rng,
     store: deps.store,
     isConnected: (userId) => socketsOf(userId).size > 0,
@@ -90,7 +93,14 @@ export function attachRealtime(
     // A line per game milestone: ids and counts only, never cards.
     for (const event of events) {
       if (event.type === 'gameStarted') {
-        app.log.info({ tableId: table.id, players: event.seatOrder.length }, 'game started');
+        app.log.info(
+          {
+            tableId: table.id,
+            players: event.seatOrder.length,
+            singlePlayer: table.solo !== null,
+          },
+          'game started',
+        );
       } else if (event.type === 'gameOver') {
         app.log.info({ tableId: table.id, winnerId: event.winnerId }, 'game won');
       } else if (event.type === 'gameCancelled') {
@@ -106,6 +116,8 @@ export function attachRealtime(
       }
     }
     for (const { userId, reason } of departed) {
+      // Already at another table: its state may have been sent first, and this would undo it.
+      if (tables.tableOf(userId)) continue;
       for (const socket of socketsOf(userId)) socket.emit('table:state', null, reason);
     }
   }
@@ -172,6 +184,10 @@ export function attachRealtime(
       // Re-read the user so a promotion to admin takes effect without signing in again.
       const fresh = (await deps.users.byId(u.id)) ?? u;
       await tables.create(fresh, req.name);
+      return {};
+    });
+    handle(socket, 'solo:start', limits.table, StartSoloRequest, async (u, req) => {
+      await tables.startSolo(u, req.opponents);
       return {};
     });
     handle(socket, 'table:join', limits.table, JoinTableRequest, async (u, req) => {

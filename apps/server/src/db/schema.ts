@@ -13,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import type { GameEvent, GameState } from '@scit-scat/engine';
+import type { SavedBot } from '../tables/bots.ts';
 
 // See docs/plan.md §3.3. Generate a migration after changing this file: `pnpm db:generate`.
 
@@ -55,15 +56,18 @@ export const tables = pgTable(
       .notNull()
       .references(() => users.id),
     status: tableStatus('status').notNull(),
+    /** The automated opponents, for a single-player game. Null for tables people can join. */
+    bots: jsonb('bots').$type<SavedBot[]>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
   },
   (t) => [
     // Names are unique, ignoring case, among tables still in the lobby or playing (decision 17).
+    // Single-player tables can't be joined, so two people with the same name can each have one.
     uniqueIndex('tables_active_name_idx')
       .on(sql`lower(${t.name})`)
-      .where(sql`${t.status} in ('lobby', 'playing')`),
+      .where(sql`${t.status} in ('lobby', 'playing') and ${t.bots} is null`),
   ],
 );
 

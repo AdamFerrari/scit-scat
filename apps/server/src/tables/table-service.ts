@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   type Action,
   apply,
+  chooseMove,
   createGame,
   type GameEvent,
   type GameState,
@@ -19,6 +20,7 @@ import type {
   TableState,
   TableStatus,
 } from '@scit-scat/protocol';
+import { type Bot, createBots } from './bots.ts';
 import { CHAT_HISTORY, type Member, type RestoredTable, type TableStore } from './store.ts';
 
 /** Who is asking. (The signed-in user, from the session.) */
@@ -38,6 +40,17 @@ function fail(code: AppErrorCode, message: string): never {
   throw new AppError(code, message);
 }
 
+/** What a single-player table has that others don't. The one member is its creator. */
+export interface Solo {
+  bots: Map<string, Bot>;
+  /** Public events since the last deal. With its own view, this is all a bot gets to see. */
+  events: GameEvent[];
+  /** The bot whose turn it is, "thinking". */
+  timer: NodeJS.Timeout | null;
+  /** When the game last changed (epoch ms). */
+  changedAt: number;
+}
+
 export interface Table {
   id: string;
   name: string;
@@ -46,6 +59,8 @@ export interface Table {
   /** Users at the table, in join order. During play this includes spectators who are out. */
   members: Map<string, Member>;
   game: GameState | null;
+  /** Null for tables that people join. */
+  solo: Solo | null;
   autoDeal: { at: number; timer: NodeJS.Timeout } | null;
   /** Number of game events saved so far (the next event's sequence number). */
   eventCount: number;
@@ -65,6 +80,9 @@ export interface TableChange {
 
 export interface TableServiceOptions {
   autoDealMs: number;
+  /** In single player: how long a bot's turn takes on average, and how long before it deals. */
+  botTurnMs: number;
+  botDealMs: number;
   rng: Rng;
   store: TableStore;
   isConnected: (userId: string) => boolean;
@@ -75,6 +93,9 @@ export interface TableServiceOptions {
   /** Reports unexpected errors from saving and timers, which have no caller to throw to. */
   onError: (error: unknown) => void;
 }
+
+/** Single-player games are cancelled once they've been left alone for this long. */
+const SOLO_DAYS = 7;
 
 const isActive = (status: TableStatus) => status === 'lobby' || status === 'playing';
 const nameKey = (name: string) => name.toLocaleLowerCase('en');
@@ -111,11 +132,22 @@ export class TableService {
       status: table.status,
       creatorId: table.creatorId,
       youAreCreator: table.creatorId === userId,
-      members: [...table.members.values()].map((u) => ({
-        id: u.id,
-        name: u.name,
-        connected: this.options.isConnected(u.id),
-      })),
+      singlePlayer: table.solo !== null,
+      members: [
+        ...[...table.members.values()].map((u) => ({
+          id: u.id,
+          name: u.name,
+          connected: this.options.isConnected(u.id),
+          bot: false,
+        })),
+        // Only their names: never their personalities.
+        ...[...(table.solo?.bots.values() ?? [])].map((b) => ({
+          id: b.id,
+          name: b.name,
+          connected: true,
+          bot: true,
+        })),
+      ],
       game: table.game ? viewFor(table.game, userId) : null,
       autoDealAt: table.autoDeal?.at ?? null,
       serverNow: Date.now(),
@@ -126,6 +158,7 @@ export class TableService {
   async touch(userId: string): Promise<void> {
     const table = this.tableOf(userId);
     if (table) {
+      if (table.solo) this.syncTimers(table); // the game pauses while its player is away
       await this.enqueue(table, async () =>
         this.options.onChange({ table, events: [], departed: [] }),
       );
@@ -142,15 +175,26 @@ export class TableService {
         status: r.status,
         members: new Map(r.members.map((m) => [m.id, m])),
         game: r.game,
+        solo: r.bots && {
+          bots: new Map(
+            r.bots.map((b) => {
+              const name = r.game?.players.find((p) => p.id === b.id)?.name ?? 'Bot';
+              return [b.id, { ...b, name }];
+            }),
+          ),
+          events: r.roundEvents,
+          timer: null,
+          changedAt: r.updatedAt.getTime(),
+        },
         autoDeal: null,
         eventCount: r.eventCount,
         chat: r.chat,
         queue: Promise.resolve(),
       };
       this.tables.set(table.id, table);
-      this.activeNames.set(nameKey(table.name), table.id);
+      if (!table.solo) this.activeNames.set(nameKey(table.name), table.id);
       for (const id of table.members.keys()) this.userTables.set(id, table.id);
-      this.syncAutoDeal(table); // a fresh auto-deal deadline if waiting for the dealer
+      this.syncTimers(table); // a fresh auto-deal deadline if waiting for the dealer
     }
   }
 
@@ -172,6 +216,7 @@ export class TableService {
       status: 'lobby',
       members: new Map([[user.id, { id: user.id, name: user.name }]]),
       game: null,
+      solo: null,
       autoDeal: null,
       eventCount: 0,
       chat: [],
@@ -181,6 +226,59 @@ export class TableService {
     this.activeNames.set(nameKey(name), table.id);
     this.userTables.set(user.id, table.id);
     await Promise.all([left, this.changed(table)]);
+  }
+
+  /**
+   * Start a game against bots. It goes straight into play: there's no lobby, since nobody else can
+   * join. Its name isn't reserved, so two people with the same name can both play; it can't be
+   * mistaken for another table, because names people choose can't contain a slash.
+   */
+  async startSolo(user: Actor, opponents: number): Promise<void> {
+    const left = this.leaveFinishedTable(user);
+    if (this.tableOf(user.id)) fail('ALREADY_AT_TABLE', 'Leave your current table first');
+
+    const bots = createBots(opponents, user.name, this.options.rng);
+    const you = { id: user.id, name: user.name };
+    const { state, events } = createGame(
+      [you, ...bots.map((b) => ({ id: b.id, name: b.name }))],
+      this.options.rng,
+    );
+    const table: Table = {
+      id: randomUUID(),
+      name: `${user.name} // single player`,
+      creatorId: user.id,
+      status: 'playing',
+      members: new Map([[user.id, you]]),
+      game: state,
+      solo: {
+        bots: new Map(bots.map((b) => [b.id, b])),
+        events: [],
+        timer: null,
+        changedAt: Date.now(),
+      },
+      autoDeal: null,
+      eventCount: 0,
+      chat: [],
+      queue: Promise.resolve(),
+    };
+    this.tables.set(table.id, table);
+    this.userTables.set(user.id, table.id);
+    this.syncTimers(table);
+    await Promise.all([left, this.changed(table, events)]);
+  }
+
+  /** Cancel single-player games nobody has touched for SOLO_DAYS. Returns how many. */
+  async cancelForgotten(): Promise<number> {
+    const cutoff = Date.now() - SOLO_DAYS * 24 * 60 * 60 * 1000;
+    const forgotten = [...this.tables.values()].filter(
+      (t) =>
+        t.solo &&
+        t.status === 'playing' &&
+        t.solo.changedAt < cutoff &&
+        !this.options.isConnected(t.creatorId),
+    );
+    await Promise.all(forgotten.map((table) => this.quitSolo(table)));
+    return forgotten.length;
   }
 
   async join(user: Actor, name: string): Promise<void> {
@@ -203,10 +301,11 @@ export class TableService {
    * Leave the table. In the lobby you're simply removed (decision 18); if you created the table,
    * it's cancelled. During play you resign first, then leave. The host can't walk away from a game
    * in progress, since nobody else could cancel it or remove players: they resign (and keep
-   * control, decision 16) or cancel the game instead.
+   * control, decision 16) or cancel the game instead. A single-player game simply ends.
    */
   async leave(user: Actor): Promise<void> {
     const table = this.requireTable(user);
+    if (table.solo && table.status === 'playing') return this.quitSolo(table);
     if (table.status === 'playing' && table.creatorId === user.id) {
       fail('HOST_MUST_STAY', 'As the host, resign or cancel the game instead of leaving');
     }
@@ -246,7 +345,7 @@ export class TableService {
     const { state, events } = createGame([...table.members.values()], this.options.rng);
     table.game = state;
     table.status = 'playing';
-    this.syncAutoDeal(table);
+    this.syncTimers(table);
     return this.changed(table, events);
   }
 
@@ -316,7 +415,7 @@ export class TableService {
 
   /** Stop all timers and wait for pending saves (server shutdown). */
   async close(): Promise<void> {
-    for (const table of this.tables.values()) this.clearAutoDeal(table);
+    for (const table of this.tables.values()) this.clearTimers(table);
     await Promise.all([...this.tables.values()].map((t) => t.queue));
   }
 
@@ -350,15 +449,96 @@ export class TableService {
     const result = apply(table.game, action, this.options.rng);
     if (!result.ok) throw new AppError(result.error.code, result.error.message);
     table.game = result.state;
+    const { solo } = table;
+    if (solo) {
+      for (const event of result.events) {
+        if (event.type === 'dealt') solo.events = [];
+        solo.events.push(event);
+      }
+      solo.changedAt = Date.now();
+      if (solo.timer) clearTimeout(solo.timer);
+      solo.timer = null;
+      if (result.state.phase !== 'gameOver' && !this.isActivePlayer(table, table.creatorId)) {
+        this.endSolo(table);
+        return result.events;
+      }
+    }
     if (result.state.phase === 'gameOver') {
       table.status = result.state.cancelled ? 'cancelled' : 'finished';
       this.activeNames.delete(nameKey(table.name));
     }
-    this.syncAutoDeal(table);
+    this.syncTimers(table);
     return result.events;
   }
 
-  /** Decision 13: while waiting for the dealer, deal automatically after `autoDealMs`. */
+  /**
+   * The player is out of a single-player game with several bots left: it stops there. It counts as
+   * finished, with no winner, rather than as cancelled.
+   */
+  private endSolo(table: Table): void {
+    const result = table.game && apply(table.game, { type: 'cancel' }, this.options.rng);
+    if (!result?.ok) throw new Error('could not end a single-player game');
+    table.game = { ...result.state, cancelled: false };
+    table.status = 'finished';
+    this.clearTimers(table);
+  }
+
+  /** End a single-player game and take its player away from the table. */
+  private quitSolo(table: Table): Promise<void> {
+    const userId = table.creatorId;
+    const events = this.applyGame(table, { type: 'cancel' });
+    this.detach(table, userId);
+    return this.changed(table, events, [{ userId, reason: 'left' }]);
+  }
+
+  /** Make sure the right timers are running for whatever the table is waiting for. */
+  private syncTimers(table: Table): void {
+    if (table.solo && !this.options.isConnected(table.creatorId)) {
+      this.clearTimers(table); // started again when they're back
+      return;
+    }
+    this.syncAutoDeal(table);
+    this.syncBot(table, table.solo);
+  }
+
+  private clearTimers(table: Table): void {
+    this.clearAutoDeal(table);
+    if (table.solo?.timer) clearTimeout(table.solo.timer);
+    if (table.solo) table.solo.timer = null;
+  }
+
+  /**
+   * If it's a bot's turn, have it move after a pause: once to take a card or knock, and again to
+   * throw one away, so people can follow. (Deals go through `syncAutoDeal`.)
+   */
+  private syncBot(table: Table, solo: Solo | null): void {
+    const game = table.game;
+    if (!solo || solo.timer || table.status !== 'playing' || !game?.round) return;
+    const bot = solo.bots.get(game.players[game.round.currentSeat]?.id ?? '');
+    if (!bot) return;
+
+    const share = game.phase === 'awaitingDiscard' ? 0.4 : 0.6;
+    const pause = this.options.botTurnMs * share * (0.7 + 0.6 * Math.random());
+    solo.timer = setTimeout(() => {
+      solo.timer = null;
+      try {
+        const now = table.game;
+        if (table.status !== 'playing' || !now) return;
+        // The bot gets its own view and the public events, never the game itself.
+        const move = chooseMove(viewFor(now, bot.id), solo.events, bot, this.options.rng);
+        if (!move) throw new Error('a bot had no move to make');
+        void this.changed(table, this.applyGame(table, move));
+      } catch (error) {
+        this.options.onError(error);
+      }
+    }, pause);
+    solo.timer.unref();
+  }
+
+  /**
+   * Decision 13: while waiting for the dealer, deal automatically after `autoDealMs`. A bot deals
+   * sooner, and sooner still before the first round, when there are no results to look at.
+   */
   private syncAutoDeal(table: Table): void {
     const waiting = table.status === 'playing' && table.game?.phase === 'awaitingDeal';
     if (!waiting) {
@@ -366,6 +546,10 @@ export class TableService {
       return;
     }
     if (table.autoDeal) return;
+    const { autoDealMs, botDealMs, botTurnMs } = this.options;
+    const dealerId = table.game?.players[table.game.dealerSeat]?.id ?? '';
+    const botDeals = table.solo?.bots.has(dealerId) ?? false;
+    const wait = !botDeals ? autoDealMs : table.game?.lastRound ? botDealMs : botTurnMs;
     const timer = setTimeout(() => {
       table.autoDeal = null;
       const game = table.game;
@@ -377,9 +561,9 @@ export class TableService {
       } catch (error) {
         this.options.onError(error);
       }
-    }, this.options.autoDealMs);
+    }, wait);
     timer.unref();
-    table.autoDeal = { at: Date.now() + this.options.autoDealMs, timer };
+    table.autoDeal = { at: Date.now() + wait, timer };
   }
 
   private clearAutoDeal(table: Table): void {
@@ -397,7 +581,7 @@ export class TableService {
     table.members.delete(userId);
     this.userTables.delete(userId);
     if (table.members.size === 0 && !isActive(table.status)) {
-      this.clearAutoDeal(table);
+      this.clearTimers(table);
       this.tables.delete(table.id);
     }
   }
@@ -425,6 +609,8 @@ export class TableService {
       creatorId: table.creatorId,
       status: table.status,
       memberIds: [...table.members.keys()],
+      bots:
+        table.solo && [...table.solo.bots.values()].map(({ id, boldness }) => ({ id, boldness })),
       game: table.game,
       events,
       firstSeq: table.eventCount,

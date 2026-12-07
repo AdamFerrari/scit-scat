@@ -148,12 +148,12 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 ### S2: Bots at a table
 
-- [ ] Protocol: `solo:start`, and marking single-player tables and bots
-- [ ] Database: `bots` column, and single-player tables left out of the unique-name rule (migration)
-- [ ] Server: bots' turns and deals on timers, paused while you're disconnected
-- [ ] Restart: games, personalities and the round's events come back
-- [ ] Being knocked out or leaving ends the game; forgotten games cancelled after 7 days
-- [ ] Server tests
+- [x] Protocol: `solo:start`, and marking single-player tables and bots
+- [x] Database: `bots` column, and single-player tables left out of the unique-name rule (migration)
+- [x] Server: bots' turns and deals on timers, paused while you're disconnected
+- [x] Restart: games, personalities and the round's events come back
+- [x] Being knocked out or leaving ends the game; forgotten games cancelled after 7 days
+- [x] Server tests
 
 ### S3: Start and play
 

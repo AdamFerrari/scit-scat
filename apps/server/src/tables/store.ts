@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, isNull, lte, max, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, max, notInArray, sql } from 'drizzle-orm';
 import type { GameEvent, GameState } from '@scit-scat/engine';
 import type { ChatMessage, TableStatus } from '@scit-scat/protocol';
 import type { Db } from '../db/client.ts';
+import type { SavedBot } from './bots.ts';
 import { chatMessages, gameEvents, games, tablePlayers, tables, users } from '../db/schema.ts';
 
 /** How many recent messages people are sent when they join or reconnect. */
@@ -21,6 +22,8 @@ export interface TableSnapshot {
   creatorId: string;
   status: TableStatus;
   memberIds: string[];
+  /** The bots, if it's a single-player table. */
+  bots: SavedBot[] | null;
   game: GameState | null;
   /** Events produced by this change, numbered from `firstSeq`. */
   events: GameEvent[];
@@ -34,7 +37,12 @@ export interface RestoredTable {
   creatorId: string;
   status: TableStatus;
   members: Member[];
+  bots: SavedBot[] | null;
   game: GameState | null;
+  /** For single player: the public events since the last deal, which the bots remember. */
+  roundEvents: GameEvent[];
+  /** When the game last changed, or the table was created. */
+  updatedAt: Date;
   eventCount: number;
   /** The last CHAT_HISTORY messages, oldest first. */
   chat: ChatMessage[];
@@ -56,11 +64,14 @@ export class PostgresTableStore implements TableStore {
   }
 
   async save(s: TableSnapshot): Promise<void> {
+    // Bots aren't users, so a bot's win is only recorded in the game itself.
+    const winnerId = s.game?.winnerId ?? null;
+    const winnerUserId = s.bots?.some((b) => b.id === winnerId) ? null : winnerId;
     const ended = s.status === 'finished' || s.status === 'cancelled';
     await this.db.transaction(async (tx) => {
       await tx
         .insert(tables)
-        .values({ id: s.id, name: s.name, createdBy: s.creatorId, status: s.status })
+        .values({ id: s.id, name: s.name, createdBy: s.creatorId, status: s.status, bots: s.bots })
         .onConflictDoUpdate({
           target: tables.id,
           set: {
@@ -98,14 +109,14 @@ export class PostgresTableStore implements TableStore {
           tableId: s.id,
           state: s.game,
           version: s.game.version,
-          winnerUserId: s.game.winnerId,
+          winnerUserId,
         })
         .onConflictDoUpdate({
           target: games.tableId,
           set: {
             state: s.game,
             version: s.game.version,
-            winnerUserId: s.game.winnerId,
+            winnerUserId,
             updatedAt: new Date(),
           },
         })
@@ -157,6 +168,14 @@ export class PostgresTableStore implements TableStore {
       await Promise.all(ids.map(async (id) => [id, await this.recentChat(id)] as const)),
     );
 
+    const roundEvents = new Map(
+      await Promise.all(
+        gameRows
+          .filter((g) => rows.some((r) => r.id === g.tableId && r.bots))
+          .map(async (g) => [g.id, await this.roundEvents(g.id)] as const),
+      ),
+    );
+
     return rows.map((row) => {
       const game = gameRows.find((g) => g.tableId === row.id);
       const last = counts.find((c) => c.gameId === game?.id)?.last;
@@ -168,7 +187,10 @@ export class PostgresTableStore implements TableStore {
         members: memberRows
           .filter((m) => m.tableId === row.id)
           .map((m) => ({ id: m.id, name: m.name })),
+        bots: row.bots,
         game: game?.state ?? null,
+        roundEvents: (game && roundEvents.get(game.id)) ?? [],
+        updatedAt: game?.updatedAt ?? row.createdAt,
         eventCount: last === null || last === undefined ? 0 : last + 1,
         chat: chats.get(row.id) ?? [],
       };
@@ -193,6 +215,21 @@ export class PostgresTableStore implements TableStore {
       .where(inArray(chatMessages.tableId, old))
       .returning({ id: chatMessages.id });
     return gone.length;
+  }
+
+  /** A game's events from the latest deal on. */
+  private async roundEvents(gameId: string): Promise<GameEvent[]> {
+    const [deal] = await this.db
+      .select({ seq: max(gameEvents.seq) })
+      .from(gameEvents)
+      .where(and(eq(gameEvents.gameId, gameId), eq(gameEvents.type, 'dealt')));
+    if (deal?.seq === null || deal?.seq === undefined) return [];
+    const rows = await this.db
+      .select({ payload: gameEvents.payload })
+      .from(gameEvents)
+      .where(and(eq(gameEvents.gameId, gameId), gte(gameEvents.seq, deal.seq)))
+      .orderBy(asc(gameEvents.seq));
+    return rows.map((r) => r.payload);
   }
 
   private async recentChat(tableId: string): Promise<ChatMessage[]> {

@@ -60,6 +60,10 @@ const Env = z
     SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
     /** How long the dealer has to press Deal before the server deals for them (decision 13). */
     AUTO_DEAL_MS: z.coerce.number().int().min(10).default(30_000),
+    /** How long a bot's turn takes on average, in single player. */
+    BOT_TURN_MS: z.coerce.number().int().min(1).default(2_000),
+    /** How long the round's results stay up before a bot deals, in single player. */
+    BOT_DEAL_MS: z.coerce.number().int().min(1).default(10_000),
     /** Game moves each user may make per 10 seconds (in bursts, or steadily). 0 turns it off. */
     RATE_LIMIT_MOVES: z.coerce.number().int().min(0).default(30),
     /** Table requests (create, join, leave, start, kick…) each user may make per minute. */

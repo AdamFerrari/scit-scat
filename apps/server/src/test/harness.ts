@@ -30,6 +30,8 @@ export async function startServer(
       DATABASE_URL: TEST_DATABASE_URL,
       DEV_LOGIN: 'true',
       AUTO_DEAL_MS: '60000',
+      BOT_TURN_MS: '2',
+      BOT_DEAL_MS: '2',
       // Every test client comes from 127.0.0.1, so per-IP limits are raised (tests that check
       // them set their own).
       RATE_LIMIT_LOGIN: '10000',

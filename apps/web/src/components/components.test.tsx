@@ -219,10 +219,10 @@ describe('Seats', () => {
         game={game}
         meId="me"
         members={[
-          { id: 'me', name: 'Me', connected: true },
-          { id: 'b', name: 'Bob', connected: false },
-          { id: 'c', name: 'Cy', connected: true },
-          { id: 'd', name: 'Di', connected: true },
+          { id: 'me', name: 'Me', connected: true, bot: false },
+          { id: 'b', name: 'Bob', connected: false, bot: false },
+          { id: 'c', name: 'Cy', connected: true, bot: false },
+          { id: 'd', name: 'Di', connected: true, bot: false },
         ]}
       />,
     );
