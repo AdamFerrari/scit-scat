@@ -122,7 +122,7 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 - Instructions page: a short "Playing on your own" section, and a FAQ entry: "Do the bots cheat?" (No.)
 - [plan.md](plan.md): new decisions, and "Bot players" comes off the later list, there and in [tasks.md](tasks.md).
 - [security.md](security.md): the new request, and bots' hidden information.
-- Released as v1.5.0. It includes a database migration, which runs automatically as part of the deploy.
+- Released as v1.5.1 (v1.5.0 failed its checks and was never deployed). It includes a database migration, which runs automatically as part of the deploy.
 
 ## Decisions
 
@@ -165,4 +165,4 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 - [x] Instructions page, plan.md decisions, tasks.md, security.md
 - [x] You've tried it on localhost
-- [ ] Released and deployed (v1.5.0)
+- [ ] Released and deployed (v1.5.1)

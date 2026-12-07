@@ -47,7 +47,7 @@ To go back to an earlier version without rebuilding:
 1. `fly releases --image` lists recent releases and their images.
 2. `fly deploy --image <image from the list> --ha=false` deploys that image.
 
-If the bad release included a database migration, check whether the old code can run against the new schema first. Our migrations so far only add things, which old code ignores (`0002_single_player` also relaxes the unique-name index, which is harmless). One side effect: versions before v1.5.0 don't know about bots, so single-player games in progress would stop, waiting for a bot. Players can cancel them from the Menu. If not, restore the database (below) or fix forward with a new release.
+If the bad release included a database migration, check whether the old code can run against the new schema first. Our migrations so far only add things, which old code ignores (`0002_single_player` also relaxes the unique-name index, which is harmless). One side effect: versions before v1.5.1 don't know about bots, so single-player games in progress would stop, waiting for a bot. Players can cancel them from the Menu. If not, restore the database (below) or fix forward with a new release.
 
 ### Restore the database from a backup
 

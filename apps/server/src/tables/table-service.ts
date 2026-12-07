@@ -519,20 +519,17 @@ export class TableService {
 
     const share = game.phase === 'awaitingDiscard' ? 0.4 : 0.6;
     const pause = this.options.botTurnMs * share * (0.7 + 0.6 * Math.random());
-    solo.timer = setTimeout(() => {
+    const timer = this.afterPause(table, pause, () => {
+      if (solo.timer !== timer) return; // stopped, or replaced, while waiting
       solo.timer = null;
-      try {
-        const now = table.game;
-        if (table.status !== 'playing' || !now) return;
-        // The bot gets its own view and the public events, never the game itself.
-        const move = chooseMove(viewFor(now, bot.id), solo.events, bot, this.options.rng);
-        if (!move) throw new Error('a bot had no move to make');
-        void this.changed(table, this.applyGame(table, move));
-      } catch (error) {
-        this.options.onError(error);
-      }
-    }, pause);
-    solo.timer.unref();
+      const now = table.game;
+      if (table.status !== 'playing' || !now) return;
+      // The bot gets its own view and the public events, never the game itself.
+      const move = chooseMove(viewFor(now, bot.id), solo.events, bot, this.options.rng);
+      if (!move) throw new Error('a bot had no move to make');
+      void this.changed(table, this.applyGame(table, move));
+    });
+    solo.timer = timer;
   }
 
   /**
@@ -550,20 +547,28 @@ export class TableService {
     const dealerId = table.game?.players[table.game.dealerSeat]?.id ?? '';
     const botDeals = table.solo?.bots.has(dealerId) ?? false;
     const wait = !botDeals ? autoDealMs : table.game?.lastRound ? botDealMs : botTurnMs;
-    const timer = setTimeout(() => {
+    const timer = this.afterPause(table, wait, () => {
+      if (table.autoDeal?.timer !== timer) return; // dealt, or stopped, while waiting
       table.autoDeal = null;
       const game = table.game;
       const dealer = game?.players[game.dealerSeat];
       if (table.status !== 'playing' || game?.phase !== 'awaitingDeal' || !dealer) return;
-      try {
-        const events = this.applyGame(table, { type: 'deal', playerId: dealer.id });
-        void this.changed(table, events);
-      } catch (error) {
-        this.options.onError(error);
-      }
-    }, wait);
-    timer.unref();
+      void this.changed(table, this.applyGame(table, { type: 'deal', playerId: dealer.id }));
+    });
     table.autoDeal = { at: Date.now() + wait, timer };
+  }
+
+  /**
+   * Run a move the server makes by itself, after a pause and once earlier changes have been saved.
+   * Updates show the table as it is when they're sent, so moving during a save would show people a
+   * move that isn't saved yet.
+   */
+  private afterPause(table: Table, ms: number, move: () => void): NodeJS.Timeout {
+    const timer = setTimeout(() => {
+      void table.queue.then(move).catch((error: unknown) => this.options.onError(error));
+    }, ms);
+    timer.unref();
+    return timer;
   }
 
   private clearAutoDeal(table: Table): void {
