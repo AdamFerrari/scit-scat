@@ -140,11 +140,11 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 ### S1: The bot's brain
 
-- [ ] Bot function that takes only its own view and the round's public events
-- [ ] Taking, throwing away and knocking, as described above
-- [ ] Boldness, spread out across a table's bots
-- [ ] Simulator: new bot, win rates, round lengths and scores when knocking; effects tuned
-- [ ] Tests: no cheating, each knocking effect, strength, personality, rounds end
+- [x] Bot function that takes only its own view and the round's public events
+- [x] Taking, throwing away and knocking, as described above
+- [x] Boldness, spread out across a table's bots
+- [x] Simulator: new bot, win rates, round lengths and scores when knocking; effects tuned
+- [x] Tests: no cheating, each knocking effect, strength, personality, rounds end
 
 ### S2: Bots at a table
 

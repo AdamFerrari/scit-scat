@@ -9,6 +9,7 @@ export * from './views.ts';
 export { checkInvariants } from './invariants.ts';
 export { describeEvent } from './describe.ts';
 export { type Bot, greedyBot, randomBot } from './bots.ts';
+export { chooseMove, createPersonalities, type Personality } from './solo-bot.ts';
 export {
   InvariantViolation,
   simulateGame,

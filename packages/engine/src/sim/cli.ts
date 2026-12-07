@@ -10,6 +10,7 @@ import {
   InvariantViolation,
   type SimulationResult,
   simulateGame,
+  STRATEGIES,
   type Strategy,
 } from './simulate.ts';
 
@@ -39,11 +40,10 @@ if (
   !minPlayers ||
   !maxPlayers ||
   minPlayers > maxPlayers ||
-  !['random', 'greedy', 'mixed'].includes(strategy)
+  !STRATEGIES.includes(strategy)
 ) {
-  console.error(
-    'Usage: sim [--games N] [--players 2-8|N] [--seed N] [--strategy random|greedy|mixed]',
-  );
+  console.error('Usage: sim [--games N] [--players 2-8|N] [--seed N]');
+  console.error(`           [--strategy ${STRATEGIES.join('|')}]`);
   console.error('           [--remove-chance 0..1] [--verbose]');
   process.exit(2);
 }
@@ -59,6 +59,36 @@ const totals = {
   removals: 0,
 };
 let failures = 0;
+
+/** How each kind of player did. `expected` is the wins they'd have if everyone were equal. */
+const groups = new Map<
+  string,
+  { wins: number; expected: number; knocks: number; score: number; turn: number; lost: number }
+>();
+function groupOf(result: SimulationResult, playerId: string): string {
+  const boldness = result.personalities.get(playerId)?.boldness;
+  if (boldness === undefined) return 'other bots';
+  return boldness < 1 / 3 ? 'solo: patient' : boldness < 2 / 3 ? 'solo: middling' : 'solo: bold';
+}
+function tally(result: SimulationResult): void {
+  const group = (playerId: string) => {
+    const name = groupOf(result, playerId);
+    const g = groups.get(name) ?? { wins: 0, expected: 0, knocks: 0, score: 0, turn: 0, lost: 0 };
+    groups.set(name, g);
+    return g;
+  };
+  for (const p of result.state.players) {
+    group(p.id).expected += 1 / result.state.players.length;
+    if (p.id === result.state.winnerId) group(p.id).wins += 1;
+  }
+  for (const knock of result.knocks) {
+    const g = group(knock.playerId);
+    g.knocks += 1;
+    g.score += knock.score;
+    g.turn += knock.turn;
+    if (knock.lost) g.lost += 1;
+  }
+}
 
 for (let i = 0; i < games; i++) {
   const seed = baseSeed + i;
@@ -77,6 +107,7 @@ for (let i = 0; i < games; i++) {
         : undefined,
     });
     for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += result[key];
+    tally(result);
   } catch (err) {
     failures += 1;
     const detail = err instanceof InvariantViolation ? err.message : String(err);
@@ -95,5 +126,16 @@ Simulated ${games} games (${minPlayers}–${maxPlayers} players, ${strategy} bot
   stock reshuffles       ${totals.reshuffles}
   players removed        ${totals.removals}
   failures               ${failures}`);
+
+if (strategy.startsWith('solo')) {
+  console.log('\n  wins are relative to an equal share: 1.00 is average');
+  for (const [name, g] of [...groups].sort()) {
+    const per = (n: number) => (n / g.knocks).toFixed(1);
+    console.log(
+      `  ${name.padEnd(16)} wins ${(g.wins / g.expected).toFixed(2)}   knocks with ${per(g.score)}` +
+        ` on turn ${per(g.turn)}, and loses ${((100 * g.lost) / g.knocks).toFixed(0)}% of them`,
+    );
+  }
+}
 
 process.exit(failures > 0 ? 1 : 0);

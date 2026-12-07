@@ -1,10 +1,34 @@
 import { type Bot, greedyBot, randomBot } from '../bots.ts';
+import { scoreHand } from '../cards.ts';
 import { apply, createGame } from '../game.ts';
 import { checkInvariants } from '../invariants.ts';
 import { type Rng, seededRng } from '../rng.ts';
+import { chooseMove, createPersonalities, type Personality } from '../solo-bot.ts';
 import type { GameEvent, GameState, RemovalReason } from '../types.ts';
+import { viewFor } from '../views.ts';
 
-export type Strategy = 'random' | 'greedy' | 'mixed';
+/**
+ * `mixed` alternates greedy and random bots. `solo` is the single-player opponents, on their own or
+ * alternating with another kind.
+ */
+export const STRATEGIES = [
+  'random',
+  'greedy',
+  'mixed',
+  'solo',
+  'solo-greedy',
+  'solo-random',
+] as const;
+export type Strategy = (typeof STRATEGIES)[number];
+
+export interface Knock {
+  playerId: string;
+  score: number;
+  /** Which of the knocker's turns this round it was, from 1. */
+  turn: number;
+  /** The knocker ended up with the lowest hand, or someone else made 31. */
+  lost: boolean;
+}
 
 export interface SimulationOptions {
   seed: number;
@@ -29,6 +53,9 @@ export interface SimulationResult {
   doOvers: number;
   reshuffles: number;
   removals: number;
+  knocks: Knock[];
+  /** The personalities of the players that are solo bots. */
+  personalities: Map<string, Personality>;
 }
 
 export class InvariantViolation extends Error {
@@ -60,13 +87,26 @@ export function simulateGame(options: SimulationOptions): SimulationResult {
     id: `p${i + 1}`,
     name: `P${i + 1}`,
   }));
+  // Only solo bots draw personalities, so the other strategies' games stay as they were.
+  const solo = strategy.startsWith('solo')
+    ? players.filter((_, i) => strategy === 'solo' || i % 2 === 0)
+    : [];
+  const drawn = solo.length > 0 ? createPersonalities(solo.length, rng) : [];
+  const personalities = new Map(solo.map((p, i) => [p.id, drawn[i] ?? { boldness: 0.5 }] as const));
+  /** Public events since the last deal: all that a solo bot knows beyond its own view. */
+  let roundEvents: GameEvent[] = [];
   const bots = new Map<string, Bot>(
-    players.map((p, i) => [
-      p.id,
-      strategy === 'random' || (strategy === 'mixed' && i % 2 === 1)
-        ? randomBot()
-        : greedyBot(20 + Math.floor(rng() * 10)),
-    ]),
+    players.map((p, i) => {
+      const personality = personalities.get(p.id);
+      if (personality) {
+        return [p.id, (state, r) => chooseMove(viewFor(state, p.id), roundEvents, personality, r)];
+      }
+      const random =
+        strategy === 'random' ||
+        strategy === 'solo-random' ||
+        (strategy === 'mixed' && i % 2 === 1);
+      return [p.id, random ? randomBot() : greedyBot(20 + Math.floor(rng() * 10))];
+    }),
   );
 
   const result: SimulationResult = {
@@ -79,10 +119,31 @@ export function simulateGame(options: SimulationOptions): SimulationResult {
     doOvers: 0,
     reshuffles: 0,
     removals: 0,
+    knocks: [],
+    personalities,
   };
+  let knock: Knock | null = null;
 
   const record = (events: GameEvent[], state: GameState): void => {
     for (const event of events) {
+      if (event.type === 'dealt') {
+        roundEvents = [];
+        knock = null;
+      }
+      roundEvents.push(event);
+      if (event.type === 'knocked') {
+        const { playerId } = event;
+        knock = {
+          playerId,
+          score: scoreHand(result.state.players.find((p) => p.id === playerId)?.hand ?? []),
+          turn:
+            1 + roundEvents.filter((e) => e.type === 'discarded' && e.playerId === playerId).length,
+          lost: false,
+        };
+      }
+      if (event.type === 'roundEnded' && knock) {
+        result.knocks.push({ ...knock, lost: event.result.loserIds.includes(knock.playerId) });
+      }
       if (event.type === 'roundEnded') {
         result.rounds += 1;
         if (event.result.doOver) result.doOvers += 1;
@@ -125,8 +186,8 @@ export function simulateGame(options: SimulationOptions): SimulationResult {
         `seed ${seed}: bot made an illegal move at step ${result.steps}: ${outcome.error.message}`,
       );
     }
+    record(outcome.events, outcome.state); // before moving on, so a knocker's hand is still there
     result.state = outcome.state;
-    record(outcome.events, outcome.state);
 
     if (check) {
       const problems = checkInvariants(result.state);
