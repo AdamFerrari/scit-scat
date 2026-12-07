@@ -24,8 +24,8 @@ HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
 
 const PLAYERS = [
   { id: 'me', name: 'Ann' },
-  { id: 'bot-1', name: 'Mochi' },
-  { id: 'bot-2', name: 'Pickle' },
+  { id: 'bot-1', name: 'Carmela' },
+  { id: 'bot-2', name: 'Paulie' },
 ];
 
 function table(singlePlayer: boolean, extra: Partial<TableState> = {}, game = view()): TableState {
@@ -113,7 +113,7 @@ describe('the game', () => {
 
   it('has only Quit game in the menu, and asks first', async () => {
     const connection = show(<TableMenu table={table(true)} />);
-    for (const name of ['Resign', 'Leave table', 'Cancel game', 'Remove Mochi']) {
+    for (const name of ['Resign', 'Leave table', 'Cancel game', 'Remove Carmela']) {
       expect(screen.queryByRole('button', { name, hidden: true }), name).toBeNull();
     }
     await userEvent.click(screen.getByRole('button', { name: 'Quit game', hidden: true }));
@@ -140,7 +140,7 @@ describe('the end of the game', () => {
   it('also names the winner, if only one bot was left', () => {
     show(over(true, knockedOut('bot-1')));
     expect(heading()).toBe('You were knocked out');
-    expect(screen.getByText(/^Mochi finishes with/)).toBeTruthy();
+    expect(screen.getByText(/^Carmela finishes with/)).toBeTruthy();
   });
 
   it('says when you win', () => {
@@ -151,7 +151,7 @@ describe('the end of the game', () => {
 
   it('has no Play again with other people, and names the winner', () => {
     show(over(false, knockedOut('bot-1')));
-    expect(heading()).toBe('Mochi wins! 🏆');
+    expect(heading()).toBe('Carmela wins! 🏆');
     expect(screen.queryByRole('button', { name: 'Play again' })).toBeNull();
   });
 });

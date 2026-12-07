@@ -388,8 +388,8 @@ describe('createBots', () => {
   it("never gives a bot the player's name or another bot's", () => {
     const rng = seededRng(3);
     for (let i = 0; i < 200; i++) {
-      const names = createBots(4, 'mochi', rng).map((b) => b.name);
-      expect(names).not.toContain('Mochi');
+      const names = createBots(4, 'carmela', rng).map((b) => b.name);
+      expect(names).not.toContain('Carmela');
       expect(new Set(names).size).toBe(4);
     }
   });

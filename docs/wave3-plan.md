@@ -126,15 +126,15 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 ## Decisions
 
-| #   | Question                                                                    | Answer                                                                                                                                  |
-| --- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Who can play single player?                                                 | **Everyone who's signed in**, not just admins.                                                                                          |
-| Q2  | When you're knocked out but two or more bots remain, what happens?          | **The game ends immediately**, saying "You were knocked out". The bots don't play on.                                                   |
-| Q3  | How fast should bots play?                                                  | **About 2 seconds a turn on average**, slightly varied. A starting point: see how it feels.                                             |
-| Q4  | When a bot is the dealer, how long do you get to look at the round results? | **10 seconds, with the usual countdown.** When you're the dealer, it's as now: tap Deal, or it deals after 30 seconds.                  |
-| Q5  | Hide the chat box?                                                          | **Yes.** The activity box stays.                                                                                                        |
-| Q6  | Add a Play again button, for single player only?                            | **Yes**, with the same number of opponents and new personalities. Multiplayer stays without one (decision 17).                          |
-| Q7  | What are the bots called, and can you see their personality?                | **Short, cute names picked at random** (such as Biscuit, Pepper, Ziggy and Mabel), with a 🤖 beside them. **Personality stays hidden.** |
+| #   | Question                                                                    | Answer                                                                                                                                               |
+| --- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Who can play single player?                                                 | **Everyone who's signed in**, not just admins.                                                                                                       |
+| Q2  | When you're knocked out but two or more bots remain, what happens?          | **The game ends immediately**, saying "You were knocked out". The bots don't play on.                                                                |
+| Q3  | How fast should bots play?                                                  | **About 2 seconds a turn on average**, slightly varied. A starting point: see how it feels.                                                          |
+| Q4  | When a bot is the dealer, how long do you get to look at the round results? | **10 seconds, with the usual countdown.** When you're the dealer, it's as now: tap Deal, or it deals after 30 seconds.                               |
+| Q5  | Hide the chat box?                                                          | **Yes.** The activity box stays.                                                                                                                     |
+| Q6  | Add a Play again button, for single player only?                            | **Yes**, with the same number of opponents and new personalities. Multiplayer stays without one (decision 17).                                       |
+| Q7  | What are the bots called, and can you see their personality?                | **Short Italian-American names picked at random** (such as Paulie, Carmela, Vinnie and Stella), with a 🤖 beside them. **Personality stays hidden.** |
 
 ## Checklist
 
