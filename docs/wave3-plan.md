@@ -163,6 +163,6 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 ### S4: Docs and release
 
-- [ ] Instructions page, plan.md decisions, tasks.md, security.md
-- [ ] You've tried it on localhost
+- [x] Instructions page, plan.md decisions, tasks.md, security.md
+- [x] You've tried it on localhost
 - [ ] Released and deployed (v1.5.0)

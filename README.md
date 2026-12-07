@@ -1,6 +1,6 @@
 # Scit Scat
 
-A web-based multiplayer version of the card game Scit Scat.
+A web-based multiplayer version of the card game Scit Scat, with a single-player mode against bots.
 
 - Rules: [docs/rules.md](docs/rules.md)
 - Goals: [docs/initial-goals.md](docs/initial-goals.md)

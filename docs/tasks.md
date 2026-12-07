@@ -330,6 +330,6 @@ This is a working checklist for [plan.md](plan.md). It follows the same phases, 
 - [ ] Sounds, animations, haptics
 - [ ] Table chat or emoji reactions
 - [ ] Game history and per-player stats
-- [ ] Bot players
+- [x] Bot players: single player against bots, in [wave 3](wave3-plan.md)
 - [ ] Installable PWA
 - [ ] More than one server instance (needs design work first; see decision 24)
