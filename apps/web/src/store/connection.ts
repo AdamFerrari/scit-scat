@@ -143,6 +143,7 @@ export class GameConnection {
 
   create = (name: string) => this.request('table:create', { name });
   join = (name: string) => this.request('table:join', { name });
+  startSolo = (opponents: number) => this.request('solo:start', { opponents });
   leave = () => this.request('table:leave', {});
   resign = () => this.request('game:resign', {});
   start = () => this.request('table:start', {});

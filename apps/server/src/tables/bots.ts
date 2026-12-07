@@ -10,7 +10,9 @@ export interface Bot extends SavedBot {
   name: string;
 }
 
+/** Seven letters at most, to fit beside the 🤖 on the narrowest phones. */
 const NAMES = [
+  'Beans',
   'Biscuit',
   'Bongo',
   'Button',
@@ -18,7 +20,6 @@ const NAMES = [
   'Doodle',
   'Figgy',
   'Gizmo',
-  'Jellybean',
   'Mabel',
   'Maple',
   'Mochi',
@@ -28,7 +29,7 @@ const NAMES = [
   'Pepper',
   'Pickle',
   'Pip',
-  'Sprocket',
+  'Sprout',
   'Tofu',
   'Truffle',
   'Waffles',

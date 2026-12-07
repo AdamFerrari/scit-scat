@@ -2,13 +2,30 @@ import type { TableState } from '@scit-scat/protocol';
 import { useConnection, useMe } from '../store/context.tsx';
 import { ConfirmButton } from './Confirm.tsx';
 
-/** Resign, leave, and (for the host) cancel or remove players. */
+/** Resign, leave, and (for the host) cancel or remove players. In single player, just quit. */
 export function TableMenu({ table }: { table: TableState }) {
   const connection = useConnection();
   const me = useMe();
   const playing = table.status === 'playing';
   const youArePlaying = table.game?.you?.status === 'active';
   const others = table.members.filter((m) => m.id !== me.id);
+
+  if (table.singlePlayer) {
+    return (
+      <details className="menu">
+        <summary className="button button--small button--secondary">Menu</summary>
+        <div className="menu__panel">
+          <ConfirmButton
+            question="Quit this game? You can't come back to it."
+            confirmLabel="Quit"
+            onConfirm={() => void connection.leave()}
+          >
+            Quit game
+          </ConfirmButton>
+        </div>
+      </details>
+    );
+  }
 
   return (
     <details className="menu">

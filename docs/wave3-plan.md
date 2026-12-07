@@ -157,9 +157,9 @@ The sizes of these effects are guesses until they've been tried, so the simulato
 
 ### S3: Start and play
 
-- [ ] "Play on your own" panel on the start screen
-- [ ] Bot names and marker, Quit game, no chat box, "You were knocked out", Play again
-- [ ] Component and browser tests; screenshots reviewed at 412px and 360px
+- [x] "Play on your own" panel on the start screen
+- [x] Bot names and marker, Quit game, no chat box, "You were knocked out", Play again
+- [x] Component and browser tests; screenshots reviewed at 412px and 360px
 
 ### S4: Docs and release
 

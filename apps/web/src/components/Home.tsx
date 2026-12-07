@@ -1,9 +1,10 @@
 import { type FormEvent, useState } from 'react';
 import { useConnection, useMe, useSnapshot } from '../store/context.tsx';
 import { Title } from './Login.tsx';
+import { SoloPanel } from './SoloPanel.tsx';
 import { HelpLink } from './TopBar.tsx';
 
-/** Not at a table yet: join one by name, or create one. */
+/** Not at a table yet: join one by name, play against bots, or (admins) create a table. */
 export function Home({
   onLogout,
   onManageUsers,
@@ -77,9 +78,12 @@ export function Home({
         <button className="button button--primary" disabled={busy || !joinName.trim()}>
           Join
         </button>
+        {!me.isAdmin && <p className="form__note">Ask an admin for the name of a table to join.</p>}
       </form>
 
-      {me.isAdmin ? (
+      <SoloPanel />
+
+      {me.isAdmin && (
         <form className="panel form" onSubmit={create}>
           <h2>Host a new table</h2>
           <label className="field">
@@ -102,8 +106,6 @@ export function Home({
             Create table
           </button>
         </form>
-      ) : (
-        <p className="muted center">Ask an admin for the name of a table to join.</p>
       )}
     </main>
   );

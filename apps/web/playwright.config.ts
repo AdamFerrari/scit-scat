@@ -38,6 +38,8 @@ export default defineConfig({
         DEV_LOGIN: 'true',
         PUBLIC_URL: BASE_URL,
         AUTO_DEAL_MS: '600000',
+        BOT_TURN_MS: '300',
+        BOT_DEAL_MS: '1500',
         // Every test browser signs in from 127.0.0.1.
         RATE_LIMIT_LOGIN: '1000',
         RATE_LIMIT_SOCKETS: '1000',

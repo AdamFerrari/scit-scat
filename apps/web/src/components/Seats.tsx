@@ -18,7 +18,7 @@ function Chips({ player }: { player: PlayerSummary }) {
 
 /**
  * Every player in turn order, starting from the player on your left and ending with you. Shows
- * chips or Grace, the dealer, whose turn it is, who knocked, and who is disconnected.
+ * chips or Grace, the dealer, whose turn it is, who knocked, who is disconnected, and who is a bot.
  */
 export function Seats({
   game,
@@ -34,6 +34,7 @@ export function Seats({
     mySeat === -1
       ? game.players
       : [...game.players.slice(mySeat + 1), ...game.players.slice(0, mySeat + 1)];
+  const bots = new Set(members.filter((m) => m.bot).map((m) => m.id));
   const connected = new Map(members.map((m) => [m.id, m.connected]));
 
   return (
@@ -58,6 +59,11 @@ export function Seats({
                   aria-label="disconnected"
                   title="Disconnected"
                 />
+              )}
+              {bots.has(p.id) && (
+                <span className="seat__bot" role="img" aria-label="bot" title="Bot">
+                  🤖
+                </span>
               )}
               {isMe ? 'You' : p.name}
             </span>

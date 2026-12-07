@@ -26,7 +26,7 @@ export function Game({ table }: { table: TableState }) {
       <main className="screen">
         <TopBar />
         <GameOver table={table} />
-        <ChatBox />
+        {!table.singlePlayer && <ChatBox />}
         <ActionFeed feed={feed} />
       </main>
     );
@@ -77,7 +77,7 @@ export function Game({ table }: { table: TableState }) {
 
       {!betweenRounds && <YourHand key={game.version} game={game} />}
 
-      <ChatBox />
+      {!table.singlePlayer && <ChatBox />}
       <ActionFeed feed={feed} />
 
       {announcement && (
