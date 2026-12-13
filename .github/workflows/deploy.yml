@@ -27,7 +27,7 @@ jobs:
       url: https://scit-scat.com
     steps:
       - uses: actions/checkout@v7
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      - uses: superfly/flyctl-actions/setup-flyctl@1.6
       # Builds on Fly's remote builder, runs migrations (release_command), then replaces the
       # single Machine. See fly.toml.
       - run: flyctl deploy --remote-only --ha=false
