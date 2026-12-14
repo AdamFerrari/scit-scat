@@ -43,3 +43,35 @@ describe('when saving is slower than the bots', () => {
     expect(shown.length).toBeGreaterThan(15);
   });
 });
+
+describe('automatic dealing', () => {
+  it('gives the next dealer a fresh countdown after a deal straight into a Scit Scat', async () => {
+    tables = new TableService({
+      autoDealMs: 300,
+      botTurnMs: 1,
+      botDealMs: 1,
+      rng: seededRng(482), // Bob deals first, and someone is dealt 31
+      store: { save: async () => {} } as unknown as TableStore,
+      isConnected: () => true,
+      onChange: () => {},
+      onChat: () => {},
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const ann = { id: 'ann', name: 'Ann', isAdmin: true };
+    const bob = { id: 'bob', name: 'Bob', isAdmin: false };
+    await tables.create(ann, 'Friends');
+    await tables.join(bob, 'Friends');
+    await tables.start(ann);
+    const table = tables.tableOf('ann')!;
+    expect(table.game?.players[table.game.dealerSeat]?.id).toBe('bob');
+
+    await pause(200);
+    const dealtAt = Date.now();
+    await tables.move(bob, table.game!.version, { type: 'deal' });
+    expect(table.game?.lastRound?.dealtScitScat).toBe(true);
+    expect(table.game?.players[table.game.dealerSeat]?.id).toBe('ann');
+    expect(table.autoDeal!.at).toBeGreaterThanOrEqual(dealtAt + 300);
+  });
+});

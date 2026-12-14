@@ -7,6 +7,7 @@ import {
   type GameEvent,
   type GameState,
   MAX_PLAYERS,
+  MEMORY,
   MIN_PLAYERS,
   type Rng,
   viewFor,
@@ -61,7 +62,8 @@ export interface Table {
   game: GameState | null;
   /** Null for tables that people join. */
   solo: Solo | null;
-  autoDeal: { at: number; timer: NodeJS.Timeout } | null;
+  /** The automatic deal, and the round it's for. */
+  autoDeal: { at: number; timer: NodeJS.Timeout; round: number } | null;
   /** Number of game events saved so far (the next event's sequence number). */
   eventCount: number;
   /** The last few chat messages, oldest first, for people who join or reconnect. */
@@ -179,7 +181,9 @@ export class TableService {
           bots: new Map(
             r.bots.map((b) => {
               const name = r.game?.players.find((p) => p.id === b.id)?.name ?? 'Bot';
-              return [b.id, { ...b, name }];
+              // Bots saved before they had memory limits and made mistakes: the longest and none.
+              const { memory = MEMORY.most, carelessness = 0 } = b;
+              return [b.id, { ...b, memory, carelessness, name }];
             }),
           ),
           events: r.roundEvents,
@@ -542,7 +546,10 @@ export class TableService {
       this.clearAutoDeal(table);
       return;
     }
-    if (table.autoDeal) return;
+    const round = table.game?.roundNumber ?? 0;
+    // A deal straight into a Scit Scat leaves us waiting again, but for the next dealer: start afresh.
+    if (table.autoDeal?.round === round) return;
+    this.clearAutoDeal(table);
     const { autoDealMs, botDealMs, botTurnMs } = this.options;
     const dealerId = table.game?.players[table.game.dealerSeat]?.id ?? '';
     const botDeals = table.solo?.bots.has(dealerId) ?? false;
@@ -555,7 +562,7 @@ export class TableService {
       if (table.status !== 'playing' || game?.phase !== 'awaitingDeal' || !dealer) return;
       void this.changed(table, this.applyGame(table, { type: 'deal', playerId: dealer.id }));
     });
-    table.autoDeal = { at: Date.now() + wait, timer };
+    table.autoDeal = { at: Date.now() + wait, timer, round };
   }
 
   /**
@@ -615,7 +622,13 @@ export class TableService {
       status: table.status,
       memberIds: [...table.members.keys()],
       bots:
-        table.solo && [...table.solo.bots.values()].map(({ id, boldness }) => ({ id, boldness })),
+        table.solo &&
+        [...table.solo.bots.values()].map(({ id, boldness, memory, carelessness }) => ({
+          id,
+          boldness,
+          memory,
+          carelessness,
+        })),
       game: table.game,
       events,
       firstSeq: table.eventCount,

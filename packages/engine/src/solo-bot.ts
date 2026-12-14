@@ -22,7 +22,20 @@ import type { GameView } from './views.ts';
 export interface Personality {
   /** From 0 (patient: builds a high score first) to 1 (bold: knocks early). */
   boldness: number;
+  /**
+   * How many laps of the table it remembers, from 1 to 3. A lap is a turn each. Cards thrown away
+   * or taken before that are forgotten, as most people would.
+   */
+  memory: number;
+  /**
+   * From 0 (careful) to 1 (careless): how often it misjudges which card to take or throw away, and
+   * when to knock. Small misjudgements are common and big ones rare, as with people.
+   */
+  carelessness: number;
 }
+
+/** The fewest and most laps a bot remembers. */
+export const MEMORY = { fewest: 1, most: 3 };
 
 /**
  * How a bot decides whether to knock. It has a target score, and each of these moves it, in points.
@@ -57,53 +70,84 @@ export const KNOCKING = {
   softness: 0.8,
 };
 
+/**
+ * How careless bots go wrong, in points: the most a hand's worth can be misjudged by, and the most
+ * the knock target can be off by, for the most careless bot. Tuned with the simulator.
+ */
+export const MISTAKES = {
+  judgement: 6,
+  knocking: 6,
+};
+
+/** How much more than its score a Scit Scat is worth, as everyone else pays. */
+const SCIT_SCAT_BONUS = 5;
+
+/** A random error of up to `size` either way, more often small than large. */
+function slip(size: number, rng: Rng): number {
+  return size * (rng() + rng() - 1);
+}
+
 /** Cards this close in worth are as good as each other, so throw the one that helps others least. */
 const CLOSE_ENOUGH = 0.25;
 
 const isTen = (card: Card) => cardValue(card) === 10;
 
-/** What an attentive player remembers of the round so far. */
+/** What a player remembers of the round so far. */
 export interface RoundMemory {
-  /** The discards whose whereabouts are known, top card last. */
+  /** The discards whose whereabouts are remembered, top card last. */
   pile: Card[];
-  /** Cards that other players took from the discards and still hold. */
+  /** Cards that other players were seen taking from the discards, and still hold. */
   taken: Map<string, Card[]>;
-  /** Cards that could be in the unplayed pile, or in someone's hand. */
+  /** Cards that could be in the unplayed pile, or in someone's hand, as far as it knows. */
   unseen: Card[];
   /** How many turns this bot has finished this round. */
   turns: number;
 }
 
-/** Work out what's known from the bot's view and the public events (earlier rounds are ignored). */
-export function remember(view: GameView, events: readonly GameEvent[]): RoundMemory {
+/** A card and the turn of the round (counting everyone's, from 1) when it was seen. */
+interface Seen {
+  card: Card;
+  turn: number;
+}
+
+/**
+ * Work out what's known from the bot's view and the public events (earlier rounds are ignored).
+ * Only what happened in the last `laps` laps of the table is remembered, apart from what's in
+ * view: the bot's own cards and the top discard.
+ */
+export function remember(
+  view: GameView,
+  events: readonly GameEvent[],
+  laps = Infinity,
+): RoundMemory {
   const me = view.you?.id;
-  let pile: Card[] = [];
-  let taken = new Map<string, Card[]>();
-  let turns = 0;
+  let pile: Seen[] = [];
+  let taken = new Map<string, Seen[]>();
+  let turn = 0; // turns finished by anyone
+  let turns = 0; // turns finished by this bot
+  const without = (list: Seen[], card: Card) => list.filter((s) => !sameCard(s.card, card));
 
   for (const event of events) {
     switch (event.type) {
       case 'dealt':
-        pile = [event.discardTop];
+        pile = [{ card: event.discardTop, turn: 0 }];
         taken = new Map();
+        turn = 0;
         turns = 0;
         break;
       case 'drew':
         if (event.source === 'discard') {
-          pile = pile.filter((c) => !sameCard(c, event.card));
-          taken.set(event.playerId, [...(taken.get(event.playerId) ?? []), event.card]);
+          pile = without(pile, event.card);
+          const seen = { card: event.card, turn: turn + 1 };
+          taken.set(event.playerId, [...(taken.get(event.playerId) ?? []), seen]);
         }
         break;
-      case 'discarded': {
-        const kept = taken.get(event.playerId) ?? [];
-        taken.set(
-          event.playerId,
-          kept.filter((c) => !sameCard(c, event.card)),
-        );
-        pile = [...pile, event.card];
+      case 'discarded':
+        turn += 1;
+        taken.set(event.playerId, without(taken.get(event.playerId) ?? [], event.card));
+        pile = [...pile, { card: event.card, turn }];
         if (event.playerId === me) turns += 1;
         break;
-      }
       case 'stockReshuffled':
         pile = pile.slice(-1); // the rest are face down again, in an unknown order
         break;
@@ -115,12 +159,24 @@ export function remember(view: GameView, events: readonly GameEvent[]): RoundMem
   }
   if (me) taken.delete(me);
 
+  // Forget what happened before the last few laps.
+  const seated = view.players.filter((p) => p.status === 'active').length;
+  const since = turn - laps * seated;
+  const recalled = (list: Seen[]) => list.filter((s) => s.turn > since).map((s) => s.card);
+  let cards = recalled(pile);
   const top = view.discardTop;
-  if (top && !pile.some((c) => sameCard(c, top))) pile = [...pile, top];
+  if (top && !cards.some((c) => sameCard(c, top))) cards = [...cards, top];
+  const held = new Map([...taken].map(([id, list]) => [id, recalled(list)] as const));
+
   const known = new Set(
-    [...(view.you?.hand ?? []), ...pile, ...[...taken.values()].flat()].map(cardId),
+    [...(view.you?.hand ?? []), ...cards, ...[...held.values()].flat()].map(cardId),
   );
-  return { pile, taken, unseen: createDeck().filter((c) => !known.has(cardId(c))), turns };
+  return {
+    pile: cards,
+    taken: held,
+    unseen: createDeck().filter((c) => !known.has(cardId(c))),
+    turns,
+  };
 }
 
 /** How many ten-point cards of a suit might still turn up (0–4). */
@@ -147,7 +203,7 @@ function hopeOf31(
 /** What three cards are worth: mostly their score, plus a little for what they could become. */
 function worth(hand: readonly Card[], memory: RoundMemory, lastTurn: boolean): number {
   const score = scoreHand(hand);
-  if (score === SCIT_SCAT_SCORE) return score + 5; // everyone else pays
+  if (score === SCIT_SCAT_SCORE) return score + SCIT_SCAT_BONUS; // everyone else pays
   if (lastTurn) return score;
   const hope = hopeOf31(hand, memory);
   const spare = hand.reduce((sum, c) => sum + cardValue(c), 0) - score;
@@ -225,10 +281,17 @@ export function knockChance(score: number, target: number): number {
 }
 
 /** Throw away the least useful card; if it's close, the one the next player wants least. */
-function chooseDiscard(view: GameView, memory: RoundMemory): Card | null {
+function chooseDiscard(
+  view: GameView,
+  memory: RoundMemory,
+  { carelessness }: Personality,
+  rng: Rng,
+): Card | null {
   const you = view.you;
   if (!you) return null;
-  const options = discards(you.hand, memory, view.knockerId !== null);
+  const options = discards(you.hand, memory, view.knockerId !== null)
+    .map((o) => ({ ...o, worth: o.worth + slip(MISTAKES.judgement * carelessness, rng) }))
+    .sort((a, b) => b.worth - a.worth);
   const best = options[0];
   if (!best) return null;
 
@@ -258,15 +321,20 @@ export function chooseMove(
   const playerId = you.id;
   if (you.legalActions.includes('deal')) return { type: 'deal', playerId };
 
-  const memory = remember(view, events);
+  const memory = remember(view, events, personality.memory);
   if (you.legalActions.includes('discard')) {
-    const card = chooseDiscard(view, memory);
+    const card = chooseDiscard(view, memory, personality, rng);
     return card && { type: 'discard', playerId, card };
   }
   if (!you.legalActions.includes('drawStock')) return null;
 
   if (you.legalActions.includes('knock')) {
-    const target = knockTarget(view, memory, personality);
+    // Never above the highest target, so that every round still ends.
+    const target = Math.min(
+      KNOCKING.highest,
+      knockTarget(view, memory, personality) +
+        slip(MISTAKES.knocking * personality.carelessness, rng),
+    );
     if (rng() < knockChance(you.score, target)) return { type: 'knock', playerId };
   }
 
@@ -275,15 +343,32 @@ export function chooseMove(
   if (!top) return { type: 'drawStock', playerId };
   const lastTurn = view.knockerId !== null;
   const withCard = (card: Card) => bestWorth([...you.hand, card], memory, lastTurn);
-  // When the unplayed pile is empty, it's the discards under the top one that get reshuffled.
+  // When the unplayed pile is empty, it's the discards under the top one that get reshuffled. If
+  // the bot has forgotten some of them, they're among the cards it hasn't seen.
+  const below = memory.pile.filter((c) => !sameCard(c, top));
   const possible =
-    view.stockCount > 0 ? memory.unseen : memory.pile.filter((c) => !sameCard(c, top));
+    view.stockCount > 0
+      ? memory.unseen
+      : below.length === view.discardCount - 1
+        ? below
+        : [...below, ...memory.unseen];
   const average = possible.reduce((sum, c) => sum + withCard(c), 0) / possible.length;
-  return { type: withCard(top) > average ? 'drawDiscard' : 'drawStock', playerId };
+  const visible = withCard(top);
+  // Nobody misses a 31 in plain sight.
+  if (visible >= SCIT_SCAT_SCORE + SCIT_SCAT_BONUS) return { type: 'drawDiscard', playerId };
+  const misjudged = visible + slip(MISTAKES.judgement * personality.carelessness, rng);
+  return { type: misjudged > average ? 'drawDiscard' : 'drawStock', playerId };
 }
 
-/** Personalities for a table's bots: random, but spread out so they aren't all alike. */
+/**
+ * Personalities for a table's bots: random, with boldness spread out so they aren't all alike, and
+ * a memory of 1 to 3 laps and a level of carelessness each.
+ */
 export function createPersonalities(count: number, rng: Rng): Personality[] {
-  const spread = Array.from({ length: count }, (_, i) => ({ boldness: (i + rng()) / count }));
+  const spread = Array.from({ length: count }, (_, i) => ({
+    boldness: (i + rng()) / count,
+    memory: MEMORY.fewest + Math.floor(rng() * (MEMORY.most - MEMORY.fewest + 1)),
+    carelessness: rng(),
+  }));
   return shuffle(spread, rng);
 }

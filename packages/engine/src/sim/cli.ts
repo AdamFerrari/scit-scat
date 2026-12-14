@@ -65,28 +65,45 @@ const groups = new Map<
   string,
   { wins: number; expected: number; knocks: number; score: number; turn: number; lost: number }
 >();
-function groupOf(result: SimulationResult, playerId: string): string {
-  const boldness = result.personalities.get(playerId)?.boldness;
-  if (boldness === undefined) return 'other bots';
-  return boldness < 1 / 3 ? 'solo: patient' : boldness < 2 / 3 ? 'solo: middling' : 'solo: bold';
+/** Solo bots are counted three times: by boldness, memory and carelessness. */
+function groupsOf(result: SimulationResult, playerId: string): string[] {
+  const personality = result.personalities.get(playerId);
+  if (!personality) return ['other bots'];
+  const { boldness, memory, carelessness } = personality;
+  return [
+    boldness < 1 / 3 ? 'solo: patient' : boldness < 2 / 3 ? 'solo: middling' : 'solo: bold',
+    `solo: ${memory} lap${memory === 1 ? '' : 's'}`,
+    carelessness < 1 / 3
+      ? 'solo: careful'
+      : carelessness < 2 / 3
+        ? 'solo: so-so'
+        : 'solo: careless',
+  ];
 }
 function tally(result: SimulationResult): void {
-  const group = (playerId: string) => {
-    const name = groupOf(result, playerId);
-    const g = groups.get(name) ?? { wins: 0, expected: 0, knocks: 0, score: 0, turn: 0, lost: 0 };
-    groups.set(name, g);
-    return g;
+  const each = (
+    playerId: string,
+    update: (g: NonNullable<ReturnType<typeof groups.get>>) => void,
+  ) => {
+    for (const name of groupsOf(result, playerId)) {
+      const g = groups.get(name) ?? { wins: 0, expected: 0, knocks: 0, score: 0, turn: 0, lost: 0 };
+      groups.set(name, g);
+      update(g);
+    }
   };
   for (const p of result.state.players) {
-    group(p.id).expected += 1 / result.state.players.length;
-    if (p.id === result.state.winnerId) group(p.id).wins += 1;
+    each(p.id, (g) => {
+      g.expected += 1 / result.state.players.length;
+      if (p.id === result.state.winnerId) g.wins += 1;
+    });
   }
   for (const knock of result.knocks) {
-    const g = group(knock.playerId);
-    g.knocks += 1;
-    g.score += knock.score;
-    g.turn += knock.turn;
-    if (knock.lost) g.lost += 1;
+    each(knock.playerId, (g) => {
+      g.knocks += 1;
+      g.score += knock.score;
+      g.turn += knock.turn;
+      if (knock.lost) g.lost += 1;
+    });
   }
 }
 

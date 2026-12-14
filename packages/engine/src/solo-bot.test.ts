@@ -25,7 +25,13 @@ import {
 import type { GameEvent, GameState } from './types.ts';
 import { viewFor } from './views.ts';
 
-const even: Personality = { boldness: 0.5 };
+const even: Personality = { boldness: 0.5, memory: Infinity, carelessness: 0 };
+/** Careless, with each seat a different memory, as the bots at a table have. */
+const forgetful = (playerId: string): Personality => ({
+  boldness: 0.5,
+  memory: 1 + (Number(playerId.slice(1)) % 3),
+  carelessness: 1,
+});
 const never = () => 0.999999; // never knocks unless it's all but certain
 const ids = (list: readonly Card[]) => list.map(cardId).sort();
 
@@ -84,7 +90,7 @@ function watch(
     const action =
       rng() < 0.005
         ? resign(Number(playerId.slice(1)) - 1)
-        : chooseMove(viewFor(state, playerId), events, even, rng)!;
+        : chooseMove(viewFor(state, playerId), events, forgetful(playerId), rng)!;
     const result = apply(state, action, rng);
     if (!result.ok) throw new Error(result.error.message);
     state = result.state;
@@ -115,9 +121,11 @@ describe('no cheating', { timeout: 30_000 }, () => {
           );
           places.forEach(({ place, i }, n) => (place[i] = shuffled[n]!));
 
-          const choose = (s: GameState) =>
-            chooseMove(viewFor(s, playerId), events, even, seededRng(seed));
-          expect(choose(other)).toEqual(choose(state));
+          for (const personality of [even, forgetful(playerId)]) {
+            const choose = (s: GameState) =>
+              chooseMove(viewFor(s, playerId), events, personality, seededRng(seed));
+            expect(choose(other)).toEqual(choose(state));
+          }
         });
       }),
       { numRuns: 25 },
@@ -130,13 +138,19 @@ describe('no cheating', { timeout: 30_000 }, () => {
         watch(seed, players, (state, playerId, events) => {
           const r = state.round;
           if (!r) return;
-          const memory = remember(viewFor(state, playerId), events);
           const has = (list: readonly Card[], card: Card) => list.some((c) => sameCard(c, card));
-          for (const card of memory.pile) expect(has(r.discard, card)).toBe(true);
-          for (const card of r.stock) expect(has(memory.unseen, card)).toBe(true);
-          for (const [holder, held] of memory.taken) {
-            const hand = state.players.find((p) => p.id === holder)!.hand;
-            for (const card of held) expect(has(hand, card)).toBe(true);
+          for (const laps of [Infinity, 1, 2]) {
+            const memory = remember(viewFor(state, playerId), events, laps);
+            for (const card of memory.pile) expect(has(r.discard, card)).toBe(true);
+            for (const card of r.stock) expect(has(memory.unseen, card)).toBe(true);
+            for (const [holder, held] of memory.taken) {
+              const hand = state.players.find((p) => p.id === holder)!.hand;
+              for (const card of held) expect(has(hand, card)).toBe(true);
+            }
+            // Everything is somewhere: known, or among the cards it hasn't seen.
+            const own = viewFor(state, playerId).you!.hand;
+            const all = [...own, ...memory.pile, ...[...memory.taken.values()].flat()];
+            expect(all.length + memory.unseen.length).toBe(52);
           }
         });
       }),
@@ -173,6 +187,34 @@ describe('remember', () => {
     const later = position('2S 3S 9H', [...events, threw(0, '9D'), dealt('8C')]).memory;
     expect(ids(later.pile)).toEqual(['8C']);
     expect(later.turns).toBe(0);
+  });
+
+  it('forgets what happened before the last few laps of the table', () => {
+    // Two players, so a lap is two turns.
+    const events = [
+      dealt('KH'),
+      took(1, 'KH'),
+      threw(1, '4D'), // turn 1
+      threw(0, '9D'), // turn 2
+      threw(1, '5D'), // turn 3
+      took(0, '5D'),
+      threw(0, '6S'), // turn 4
+      threw(1, '7D'), // turn 5
+    ];
+    const { view } = position('2S 3S 9H', events);
+    const recall = (laps: number) => remember(view, events, laps);
+    const everything = recall(Infinity);
+    expect(ids(everything.pile)).toEqual(['4D', '6S', '7D', '8C', '9D']);
+    expect(ids(everything.taken.get(id(1)) ?? [])).toEqual(['KH']);
+
+    const twoLaps = recall(2); // turns 2 to 5
+    expect(ids(twoLaps.pile)).toEqual(['6S', '7D', '8C', '9D']);
+    expect(twoLaps.taken.get(id(1))).toEqual([]);
+
+    const oneLap = recall(1); // turns 4 and 5, and the top card, which is in view
+    expect(ids(oneLap.pile)).toEqual(['6S', '7D', '8C']);
+    for (const card of ['4D', '9D', 'KH']) expect(ids(oneLap.unseen)).toContain(card);
+    expect(oneLap.turns).toBe(everything.turns);
   });
 
   it('treats reshuffled discards as unseen again, apart from the top one', () => {
@@ -249,8 +291,8 @@ describe('when to knock', () => {
   });
 
   it('is likelier for a bold bot than a patient one', () => {
-    expect(target(plain, [], { boldness: 1 })).toBeLessThan(target(plain));
-    expect(target(plain, [], { boldness: 0 })).toBeGreaterThan(target(plain));
+    expect(target(plain, [], { ...even, boldness: 1 })).toBeLessThan(target(plain));
+    expect(target(plain, [], { ...even, boldness: 0 })).toBeGreaterThan(target(plain));
   });
 });
 
@@ -279,6 +321,45 @@ describe('moves', () => {
     expect(
       choose({ players: 2, currentSeat: 0, hands: ['AS KS 2H', '2C 3C 4C'], discard: 'JS' }),
     ).toEqual(drawDiscard(0));
+  });
+
+  it('sometimes takes or throws the wrong card when careless, and never when careful', () => {
+    const careless = { ...even, carelessness: 1 };
+    const take = midRound({
+      players: 2,
+      currentSeat: 0,
+      hands: ['9S 4H 3D', '2C 3C 4C'],
+      discard: '6H',
+    });
+    const toss = play(take, [drawDiscard(0)]).state;
+    const moves = (state: GameState, personality: Personality) => {
+      const rng = seededRng(5);
+      return new Set(
+        Array.from({ length: 200 }, () =>
+          JSON.stringify(chooseMove(viewFor(state, id(0)), [], personality, rng)),
+        ),
+      );
+    };
+    expect(moves(take, even).size).toBe(1);
+    expect(moves(take, careless).size).toBe(2);
+    expect(moves(toss, even).size).toBe(1);
+    expect(moves(toss, careless).size).toBeGreaterThan(1);
+  });
+
+  it('never misses the card that makes 31, however careless', () => {
+    const rng = seededRng(9);
+    const state = midRound({
+      players: 2,
+      currentSeat: 0,
+      hands: ['AS KS 2H', '2C 3C 4C'],
+      discard: 'JS',
+      knockerSeat: 1, // so it can't knock instead
+    });
+    for (let i = 0; i < 200; i++) {
+      expect(chooseMove(viewFor(state, id(0)), [], { ...even, carelessness: 1 }, rng)).toEqual(
+        drawDiscard(0),
+      );
+    }
   });
 
   it('knocks with a very high score, but not if someone already has', () => {
@@ -325,6 +406,25 @@ describe('moves', () => {
 });
 
 describe('personalities', () => {
+  it('are careless to different degrees, at random', () => {
+    const rng = seededRng(13);
+    const levels = Array.from({ length: 50 }, () => createPersonalities(4, rng))
+      .flat()
+      .map((p) => p.carelessness);
+    expect(Math.min(...levels)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...levels)).toBeLessThan(1);
+    expect(levels.filter((c) => c < 0.5).length).toBeGreaterThan(50);
+    expect(levels.filter((c) => c > 0.5).length).toBeGreaterThan(50);
+  });
+
+  it('remember 1 to 3 laps, at random', () => {
+    const rng = seededRng(11);
+    const memories = Array.from({ length: 50 }, () => createPersonalities(4, rng))
+      .flat()
+      .map((p) => p.memory);
+    expect(new Set(memories)).toEqual(new Set([1, 2, 3]));
+  });
+
   it('are spread out across a table', () => {
     const rng = seededRng(7);
     for (let i = 0; i < 50; i++) {
@@ -351,9 +451,13 @@ describe('over many games', { timeout: 60_000 }, () => {
   const soloWins = (results: SimulationResult[]) =>
     results.filter((r) => r.personalities.has(r.state.winnerId ?? '')).length / results.length;
 
-  it('beats bots that move at random, and at least holds its own against greedy ones', () => {
+  it('beats bots that move at random, and careful ones beat greedy bots more than careless ones', () => {
     expect(soloWins(run('solo-random', 100, 2))).toBeGreaterThan(0.95);
-    expect(soloWins(run('solo-greedy', 400, 2))).toBeGreaterThan(0.5);
+    const games = run('solo-greedy', 600, 2);
+    const carelessness = (r: SimulationResult) => [...r.personalities.values()][0]!.carelessness;
+    const careful = games.filter((r) => carelessness(r) < 1 / 3);
+    const careless = games.filter((r) => carelessness(r) > 2 / 3);
+    expect(soloWins(careful)).toBeGreaterThan(soloWins(careless) + 0.05);
   });
 
   it('always finishes, and bold bots knock sooner and with less than patient ones', () => {

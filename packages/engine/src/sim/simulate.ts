@@ -92,7 +92,9 @@ export function simulateGame(options: SimulationOptions): SimulationResult {
     ? players.filter((_, i) => strategy === 'solo' || i % 2 === 0)
     : [];
   const drawn = solo.length > 0 ? createPersonalities(solo.length, rng) : [];
-  const personalities = new Map(solo.map((p, i) => [p.id, drawn[i] ?? { boldness: 0.5 }] as const));
+  const personalities = new Map(
+    solo.map((p, i) => [p.id, drawn[i] ?? { boldness: 0.5, memory: 3, carelessness: 0 }] as const),
+  );
   /** Public events since the last deal: all that a solo bot knows beyond its own view. */
   let roundEvents: GameEvent[] = [];
   const bots = new Map<string, Bot>(

@@ -70,7 +70,7 @@ async function playOn(
     const game = client.game;
     if (over(client) || stop() || !game?.you) return;
     const { legalActions, hand } = game.you;
-    let move = chooseMove(game, client.events, { boldness: 0.5 }, rng);
+    let move = chooseMove(game, client.events, { boldness: 0.5, memory: 3, carelessness: 0 }, rng);
     if (style === 'badly' && !legalActions.includes('deal')) {
       const highest = [...hand].sort((a, b) => cardValue(b) - cardValue(a))[0]!;
       move = legalActions.includes('discard')
@@ -127,8 +127,14 @@ describe('starting', () => {
     const second = await solo(2, 'Bea');
     // Names needn't be unique with Google sign-in, though they are with the test sign-in.
     await query(`update tables set name = 'Ann // single player'`);
-    const rows = await query<{ bots: unknown[] }>(`select bots from tables where status='playing'`);
+    const rows = await query<{ bots: { memory: number }[] }>(
+      `select bots from tables where status='playing'`,
+    );
     expect(rows.map((r) => r.bots.length).sort()).toEqual([1, 2]);
+    for (const bot of rows.flatMap((r) => r.bots)) expect([1, 2, 3]).toContain(bot.memory);
+    // Games saved before bots had a memory limit or made mistakes still come back.
+    await query(`update tables set bots = (select jsonb_agg(b - 'memory' - 'carelessness') from jsonb_array_elements(bots) b)
+                 where bots is not null`);
     await restart(SLOW_BOTS);
     expect((await connect('Ann', first)).game?.players).toHaveLength(2);
     expect((await connect('Bea', second)).game?.players).toHaveLength(3);
