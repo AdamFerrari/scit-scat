@@ -15,6 +15,8 @@ export interface Me {
 export interface UserListing extends Me {
   createdAt: string;
   lastLoginAt: string;
+  /** Their game in progress, if they're playing in one now. */
+  playing: { singlePlayer: boolean; tableName: string } | null;
 }
 
 export interface AuthOptions {

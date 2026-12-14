@@ -99,6 +99,12 @@ export interface TableServiceOptions {
 /** Single-player games are cancelled once they've been left alone for this long. */
 const SOLO_DAYS = 7;
 
+/** A user's game in progress, as the owner sees it. */
+export interface Playing {
+  singlePlayer: boolean;
+  tableName: string;
+}
+
 const isActive = (status: TableStatus) => status === 'lobby' || status === 'playing';
 const nameKey = (name: string) => name.toLocaleLowerCase('en');
 
@@ -125,6 +131,13 @@ export class TableService {
   tableOf(userId: string): Table | null {
     const tableId = this.userTables.get(userId);
     return (tableId && this.tables.get(tableId)) || null;
+  }
+
+  /** What a user is playing right now, for the owner's Users page: null if nothing. */
+  playingOf(userId: string): Playing | null {
+    const table = this.tableOf(userId);
+    if (!table || table.status !== 'playing' || !this.isActivePlayer(table, userId)) return null;
+    return { singlePlayer: table.solo !== null, tableName: table.name };
   }
 
   stateFor(table: Table, userId: string): TableState {
@@ -382,17 +395,27 @@ export class TableService {
 
   // --- game ---------------------------------------------------------------------------------
 
-  /** Make a move. Rejected with STALE_STATE if the client hadn't seen the latest version. */
+  /**
+   * Make a move. Rejected with STALE_STATE if the client hadn't seen the latest version. In single
+   * player you can also deal for a bot, rather than wait for it.
+   */
   async move(user: Actor, version: number, move: GameMove): Promise<number> {
     const table = this.requirePlaying(user);
     const game = table.game as GameState;
     if (version !== game.version) {
       fail('STALE_STATE', 'The game has moved on; please try again');
     }
+    const dealerId = game.players[game.dealerSeat]?.id ?? '';
+    const forBot =
+      move.type === 'deal' &&
+      game.phase === 'awaitingDeal' &&
+      this.isActivePlayer(table, user.id) &&
+      (table.solo?.bots.has(dealerId) ?? false);
+    const playerId = forBot ? dealerId : user.id;
     const action: Action =
       move.type === 'discard'
-        ? { type: 'discard', playerId: user.id, card: move.card }
-        : { type: move.type, playerId: user.id };
+        ? { type: 'discard', playerId, card: move.card }
+        : { type: move.type, playerId };
     const events = this.applyGame(table, action);
     const newVersion = (table.game as GameState).version;
     await this.changed(table, events);

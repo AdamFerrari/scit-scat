@@ -54,6 +54,21 @@ export function scitScatExtra(hand: readonly Card[]): Card | null {
   return extras[0] ?? null;
 }
 
+/**
+ * A hand in the order people like to hold it: the best suit first, then the others by their
+ * score, and each suit high to low (picture cards K, Q, J, then 10). Suits that tie keep the order
+ * of SUITS. Returns a new array.
+ */
+export function sortHand(hand: readonly Card[]): Card[] {
+  const totals: Record<Suit, number> = { S: 0, H: 0, D: 0, C: 0 };
+  for (const card of hand) totals[card.suit] += cardValue(card);
+  const suitOrder = (s: Suit) => -totals[s] * SUITS.length + SUITS.indexOf(s);
+  const rankOrder = (c: Card) => -(cardValue(c) * RANKS.length + RANKS.indexOf(c.rank));
+  return [...hand].sort(
+    (a, b) => suitOrder(a.suit) - suitOrder(b.suit) || rankOrder(a) - rankOrder(b),
+  );
+}
+
 export function sameCard(a: Card, b: Card): boolean {
   return a.rank === b.rank && a.suit === b.suit;
 }

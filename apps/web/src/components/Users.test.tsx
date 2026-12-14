@@ -18,6 +18,7 @@ const listing = (id: string, name: string, role: 'player' | 'admin', isOwner = f
   isAdmin: isOwner || role === 'admin',
   createdAt: '2026-12-01T00:00:00Z',
   lastLoginAt: '2026-12-05T00:00:00Z',
+  playing: null as { singlePlayer: boolean; tableName: string } | null,
 });
 
 describe('Users (owner page)', () => {
@@ -42,6 +43,24 @@ describe('Users (owner page)', () => {
 
     await userEvent.click(within(pat!).getByRole('button', { name: 'Make admin' }));
     expect(await within(pat!).findByRole('button', { name: 'Remove admin' })).toBeTruthy();
+  });
+
+  it('says who is playing, and where', async () => {
+    const users = [
+      { ...listing('a', 'Ann', 'player'), playing: { singlePlayer: true, tableName: 'Ann // x' } },
+      { ...listing('b', 'Bea', 'player'), playing: { singlePlayer: false, tableName: 'Friends' } },
+      listing('c', 'Cal', 'player'),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(users), { status: 200 })),
+    );
+    render(<Users onBack={() => {}} />);
+    const list = await screen.findByRole('list', { name: 'Users' });
+    const [ann, bea, cal] = within(list).getAllByRole('listitem');
+    expect(ann?.textContent).toContain('Playing single player');
+    expect(bea?.textContent).toContain('Playing at Table Friends');
+    expect(cal?.textContent).not.toContain('Playing');
   });
 
   it('shows an error if the server refuses', async () => {

@@ -190,6 +190,23 @@ describe("the owner's user management", () => {
     await patClient.ok('table:create', { name: 'Pats Table' });
   });
 
+  it('shows the owner who is playing a game right now', async () => {
+    const owner = await login(server.url, OWNER);
+    const pat = await login(server.url, 'Pat', false);
+    const patClient = await Client.connect(server, 'Pat', pat);
+    clients.push(patClient);
+    const playing = async () => {
+      const list = (await (await api('/api/admin/users', owner.cookie)).json()) as {
+        name: string;
+        playing: unknown;
+      }[];
+      return list.find((u) => u.name === 'Pat')?.playing;
+    };
+    expect(await playing()).toBeNull();
+    await patClient.ok('solo:start', { opponents: 1 });
+    expect(await playing()).toEqual({ singlePlayer: true, tableName: 'Pat // single player' });
+  });
+
   it('rejects bad role changes', async () => {
     const owner = await login(server.url, OWNER);
     const pat = await login(server.url, 'Pat', false);

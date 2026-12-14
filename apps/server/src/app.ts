@@ -15,6 +15,7 @@ import { clientIp, registerSecurity } from './http/security.ts';
 import { errorForLog } from './log.ts';
 import { attachRealtime } from './realtime/socket-server.ts';
 import { PostgresTableStore } from './tables/store.ts';
+import type { TableService } from './tables/table-service.ts';
 
 export interface BuildOptions {
   /** Send logs here instead of stdout (tests use this to inspect them). */
@@ -102,7 +103,9 @@ export async function buildApp(
     config.SESSION_DAYS,
     config.secureCookies,
   );
-  registerAuth(app, config, users, sessions);
+  // The tables are set up below, after sign-in, which the sockets depend on.
+  let tableService: TableService | null = null;
+  registerAuth(app, config, users, sessions, (id) => tableService?.playingOf(id) ?? null);
 
   // Errors on players' devices would otherwise go unseen.
   app.post(
@@ -125,6 +128,7 @@ export async function buildApp(
     rng: options.rng ?? cryptoRng(),
   });
   const saved = await store.loadActive();
+  tableService = tables;
   tables.restore(saved);
   if (saved.length > 0) app.log.info({ count: saved.length }, 'restored tables in progress');
 

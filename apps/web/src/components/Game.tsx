@@ -68,7 +68,11 @@ export function Game({ table }: { table: TableState }) {
         {betweenRounds ? (
           <>
             <RoundResults game={game} />
-            <DealPrompt game={game} autoDealAt={table.autoDealAt} />
+            <DealPrompt
+              game={game}
+              autoDealAt={table.autoDealAt}
+              singlePlayer={table.singlePlayer}
+            />
           </>
         ) : (
           <Piles game={game} />

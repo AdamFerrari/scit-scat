@@ -221,6 +221,11 @@ select.field__input {
   font-size: 0.8rem;
 }
 
+.users__playing {
+  font-size: 0.85rem;
+  color: var(--ok);
+}
+
 .form__note {
   font-size: 0.85rem;
   color: var(--muted);
@@ -857,6 +862,14 @@ button.card {
   align-items: center;
   gap: 0.4rem;
   text-align: center;
+}
+
+.deal-prompt__waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.75rem;
 }
 
 .countdown {

@@ -223,6 +223,22 @@ describe('playing', { timeout: 30_000 }, () => {
     await ann.waitFor(() => ann.state?.status === 'playing');
   });
 
+  it('lets you deal for a bot rather than wait', async () => {
+    await restart(SLOW_BOTS);
+    let ann = await solo(1);
+    while (ann.game?.dealerId === ann.id) {
+      await ann.ok('table:cancel');
+      ann = await solo(1);
+    }
+    expect(ann.game?.you?.legalActions).not.toContain('deal');
+    const { version } = await ann.move({ type: 'deal' });
+    await ann.synced(version!);
+    expect(ann.game?.phase).not.toBe('awaitingDeal');
+    expect(ann.events).toContainEqual(
+      expect.objectContaining({ type: 'dealt', dealerId: 'bot-1' }),
+    );
+  });
+
   it('a bot deals after its own delay, which is shorter before the first round', async () => {
     await restart({ ...FAST, BOT_DEAL_MS: '50000', AUTO_DEAL_MS: '90000', BOT_TURN_MS: '20' });
     const ann = await solo(1);

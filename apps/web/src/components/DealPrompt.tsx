@@ -2,8 +2,19 @@ import type { GameView } from '@scit-scat/engine';
 import { useConnection, useSnapshot } from '../store/context.tsx';
 import { useCountdown } from './useCountdown.ts';
 
-/** Between rounds: the dealer's Deal button, and the auto-deal countdown for everyone. */
-export function DealPrompt({ game, autoDealAt }: { game: GameView; autoDealAt: number | null }) {
+/**
+ * Between rounds: the dealer's Deal button, and the auto-deal countdown for everyone. In single
+ * player, when a bot is the dealer, you can tell it to deal now rather than wait.
+ */
+export function DealPrompt({
+  game,
+  autoDealAt,
+  singlePlayer = false,
+}: {
+  game: GameView;
+  autoDealAt: number | null;
+  singlePlayer?: boolean;
+}) {
   const connection = useConnection();
   const { busy, clockOffset } = useSnapshot();
   const seconds = useCountdown(autoDealAt, clockOffset);
@@ -31,11 +42,24 @@ export function DealPrompt({ game, autoDealAt }: { game: GameView; autoDealAt: n
       </div>
     );
   }
+  const botDeals = singlePlayer && game.you?.status === 'active' && dealer !== undefined;
   return (
     <div className="deal-prompt">
-      <p>
-        Waiting for <strong>{dealer?.name ?? 'the dealer'}</strong> to deal{countdown}
-      </p>
+      <div className="deal-prompt__waiting">
+        <p>
+          Waiting for <strong>{dealer?.name ?? 'the dealer'}</strong> to deal{countdown}
+        </p>
+        {botDeals && (
+          <button
+            type="button"
+            className="button button--small button--primary"
+            disabled={busy}
+            onClick={() => void connection.deal()}
+          >
+            Deal now
+          </button>
+        )}
+      </div>
     </div>
   );
 }

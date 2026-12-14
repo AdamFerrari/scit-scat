@@ -61,6 +61,13 @@ export function Users({ onBack }: { onBack: () => void }) {
                 <span className="users__seen muted">
                   Last signed in {dateFormat.format(new Date(u.lastLoginAt))}
                 </span>
+                {u.playing && (
+                  <span className="users__playing">
+                    {u.playing.singlePlayer
+                      ? 'Playing single player'
+                      : `Playing at Table ${u.playing.tableName}`}
+                  </span>
+                )}
               </div>
               {!u.isOwner &&
                 (u.role === 'admin' ? (

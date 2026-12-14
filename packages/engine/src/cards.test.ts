@@ -9,6 +9,7 @@ import {
   parseCards,
   scitScatExtra,
   scoreHand,
+  sortHand,
 } from './cards.ts';
 
 describe('deck', () => {
@@ -87,6 +88,28 @@ describe('scitScatExtra (decision 26)', () => {
     expect(extra('AH KH 9H 2H')).toBeNull(); // 32 in hearts, but not with three cards
     expect(extra('KH QH JH 10H')).toBeNull();
     expect(extra('AH KH QS JD')).toBeNull();
+  });
+});
+
+describe('sortHand', () => {
+  const sorted = (hand: string) => sortHand(parseCards(hand)).map(cardId).join(' ');
+
+  it('puts the best suit first, and each suit high to low', () => {
+    expect(sorted('2C AH 6C')).toBe('AH 6C 2C');
+    expect(sorted('2H 10S AS')).toBe('AS 10S 2H');
+    expect(sorted('2H 10C 6D')).toBe('10C 6D 2H');
+  });
+
+  it('orders picture cards K, Q, J, then 10, and suits that tie as spades, hearts, diamonds, clubs', () => {
+    expect(sorted('10S JS QS KS')).toBe('KS QS JS 10S');
+    expect(sorted('9C 9D 9H 9S')).toBe('9S 9H 9D 9C');
+    expect(sorted('5C 4C KH')).toBe('KH 5C 4C'); // 10 each: hearts before clubs
+  });
+
+  it('leaves the hand it was given alone', () => {
+    const hand = parseCards('2C AH 6C');
+    sortHand(hand);
+    expect(hand.map(cardId).join(' ')).toBe('2C AH 6C');
   });
 });
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { cardId, type GameView } from '@scit-scat/engine';
+import { cardId, type GameView, sortHand } from '@scit-scat/engine';
 import { useConnection, useSnapshot } from '../store/context.tsx';
 import { Card, shortLabel } from './Card.tsx';
 
 /**
- * Your cards and, on your turn, Knock (you take a card by tapping a pile, see Piles.tsx);
+ * Your cards, sorted by suit and value, and, on your turn, Knock (you take a card by tapping a pile, see Piles.tsx);
  * then choose a card to throw away. Remount with a new key each game version to reset the choice.
  */
 export function YourHand({ game }: { game: GameView }) {
@@ -44,7 +44,7 @@ export function YourHand({ game }: { game: GameView }) {
         {prompt}
       </p>
       <div className="hand__cards">
-        {you.hand.map((card) => {
+        {sortHand(you.hand).map((card) => {
           const id = cardId(card);
           return (
             <Card

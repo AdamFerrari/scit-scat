@@ -4,6 +4,7 @@ import { DevLoginRequest } from '@scit-scat/protocol';
 import type { Config } from '../config.ts';
 import { allowedOrigin, loginRateLimit } from '../http/security.ts';
 import { registerGoogleLogin } from './google.ts';
+import type { Playing } from '../tables/table-service.ts';
 import type { SessionRepository } from './sessions.ts';
 import type { User } from './user.ts';
 import type { UserRepository } from './users.ts';
@@ -26,6 +27,8 @@ export function registerAuth(
   config: Config,
   users: UserRepository,
   sessions: SessionRepository,
+  /** What each user is playing right now, for the owner's list. */
+  playingOf: (userId: string) => Playing | null = () => null,
 ): void {
   app.decorateRequest('user', null);
 
@@ -115,7 +118,9 @@ export function registerAuth(
     if (!request.user.isOwner) return forbidden(reply);
   };
 
-  app.get('/api/admin/users', { preHandler: requireOwner }, async () => users.list());
+  app.get('/api/admin/users', { preHandler: requireOwner }, async () =>
+    (await users.list()).map((u) => ({ ...u, playing: playingOf(u.id) })),
+  );
 
   app.put('/api/admin/users/:id/role', { preHandler: requireOwner }, async (request, reply) => {
     const params = z.object({ id: z.string().uuid() }).safeParse(request.params);

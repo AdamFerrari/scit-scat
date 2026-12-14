@@ -75,3 +75,38 @@ describe('automatic dealing', () => {
     expect(table.autoDeal!.at).toBeGreaterThanOrEqual(dealtAt + 300);
   });
 });
+
+describe('what people are playing, for the Users page', () => {
+  it('names the table during a game, says single player, and is null otherwise', async () => {
+    tables = new TableService({
+      autoDealMs: 60_000,
+      botTurnMs: 60_000,
+      botDealMs: 60_000,
+      rng: seededRng(1),
+      store: { save: async () => {} } as unknown as TableStore,
+      isConnected: () => true,
+      onChange: () => {},
+      onChat: () => {},
+      onError: (error) => {
+        throw error;
+      },
+    });
+    const ann = { id: 'ann', name: 'Ann', isAdmin: true };
+    const bob = { id: 'bob', name: 'Bob', isAdmin: false };
+    const cat = { id: 'cat', name: 'Cat', isAdmin: false };
+    await tables.create(ann, 'Friends');
+    await tables.join(bob, 'Friends');
+    expect(tables.playingOf('bob')).toBeNull(); // still in the lobby
+    await tables.start(ann);
+    expect(tables.playingOf('bob')).toEqual({ singlePlayer: false, tableName: 'Friends' });
+    await tables.resign(bob);
+    expect(tables.playingOf('bob')).toBeNull(); // only watching now
+
+    await tables.startSolo(cat, 2);
+    expect(tables.playingOf('cat')).toEqual({
+      singlePlayer: true,
+      tableName: 'Cat // single player',
+    });
+    expect(tables.playingOf('nobody')).toBeNull();
+  });
+});

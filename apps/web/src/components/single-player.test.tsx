@@ -62,6 +62,7 @@ function show(element: ReactNode, { answer = null as string | null, isAdmin = fa
     startSolo: vi.fn().mockResolvedValue(answer),
     leave: vi.fn().mockResolvedValue(null),
     clearDeparture: vi.fn(),
+    deal: vi.fn().mockResolvedValue(null),
   };
   render(
     <MeContext.Provider value={{ id: 'me', name: 'Ann', isAdmin, isOwner: false } as Me}>
@@ -109,6 +110,18 @@ describe('the game', () => {
     show(<Game table={table(false)} />);
     expect(screen.queryByRole('img', { name: 'bot' })).toBeNull();
     expect(screen.getByLabelText('Chat message')).toBeTruthy();
+  });
+
+  it('lets you tell a bot to deal now, but not someone else at a multiplayer table', async () => {
+    const waiting = view({ phase: 'awaitingDeal', dealerId: 'bot-1' });
+    const game = { ...waiting, you: waiting.you && { ...waiting.you, legalActions: [] } };
+    const connection = show(<Game table={table(true, { autoDealAt: Date.now() + 9000 }, game)} />);
+    expect(screen.getByText(/Waiting for/).textContent).toContain('Carmela');
+    await userEvent.click(screen.getByRole('button', { name: 'Deal now' }));
+    expect(connection.deal).toHaveBeenCalledOnce();
+    cleanup();
+    show(<Game table={table(false, { autoDealAt: Date.now() + 9000 }, game)} />);
+    expect(screen.queryByRole('button', { name: 'Deal now' })).toBeNull();
   });
 
   it('has only Quit game in the menu, and asks first', async () => {
