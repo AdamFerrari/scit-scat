@@ -207,6 +207,33 @@ describe("the owner's user management", () => {
     expect(await playing()).toEqual({ singlePlayer: true, tableName: 'Pat // single player' });
   });
 
+  it('shows the owner when each user last finished a game, but not one that was cancelled', async () => {
+    const owner = await login(server.url, OWNER);
+    const pat = await login(server.url, 'Pat', false);
+    const patClient = await Client.connect(server, 'Pat', pat);
+    clients.push(patClient);
+    const lastGames = async () => {
+      const list = (await (await api('/api/admin/users', owner.cookie)).json()) as {
+        name: string;
+        lastGameAt: string | null;
+      }[];
+      return Object.fromEntries(list.map((u) => [u.name, u.lastGameAt]));
+    };
+    await patClient.ok('solo:start', { opponents: 1 });
+    await patClient.ok('table:cancel');
+    expect(await lastGames()).toEqual({ Owner: null, Pat: null });
+
+    await patClient.ok('solo:start', { opponents: 2 });
+    const sql = postgres(TEST_DATABASE_URL, { max: 1, onnotice: () => {} });
+    try {
+      await sql`update tables set status = 'finished', ended_at = '2026-12-01T10:00:00Z'
+                where status = 'playing'`;
+    } finally {
+      await sql.end();
+    }
+    expect(await lastGames()).toEqual({ Owner: null, Pat: '2026-12-01T10:00:00.000Z' });
+  });
+
   it('rejects bad role changes', async () => {
     const owner = await login(server.url, OWNER);
     const pat = await login(server.url, 'Pat', false);

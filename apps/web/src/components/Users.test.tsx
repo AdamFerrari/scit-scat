@@ -18,6 +18,7 @@ const listing = (id: string, name: string, role: 'player' | 'admin', isOwner = f
   isAdmin: isOwner || role === 'admin',
   createdAt: '2026-12-01T00:00:00Z',
   lastLoginAt: '2026-12-05T00:00:00Z',
+  lastGameAt: null as string | null,
   playing: null as { singlePlayer: boolean; tableName: string } | null,
 });
 
@@ -50,6 +51,7 @@ describe('Users (owner page)', () => {
       { ...listing('a', 'Ann', 'player'), playing: { singlePlayer: true, tableName: 'Ann // x' } },
       { ...listing('b', 'Bea', 'player'), playing: { singlePlayer: false, tableName: 'Friends' } },
       listing('c', 'Cal', 'player'),
+      { ...listing('d', 'Dee', 'player'), lastGameAt: '2026-12-03T18:30:00Z' },
     ];
     vi.stubGlobal(
       'fetch',
@@ -57,10 +59,12 @@ describe('Users (owner page)', () => {
     );
     render(<Users onBack={() => {}} />);
     const list = await screen.findByRole('list', { name: 'Users' });
-    const [ann, bea, cal] = within(list).getAllByRole('listitem');
+    const [ann, bea, cal, dee] = within(list).getAllByRole('listitem');
+    expect(dee?.textContent).toMatch(/Last finished a game .*2026/);
     expect(ann?.textContent).toContain('Playing single player');
     expect(bea?.textContent).toContain('Playing at Table Friends');
     expect(cal?.textContent).not.toContain('Playing');
+    expect(cal?.textContent).toContain('No finished games yet');
   });
 
   it('shows an error if the server refuses', async () => {

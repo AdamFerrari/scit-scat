@@ -15,6 +15,8 @@ export interface Me {
 export interface UserListing extends Me {
   createdAt: string;
   lastLoginAt: string;
+  /** When the last game they played in finished, if any has. */
+  lastGameAt: string | null;
   /** Their game in progress, if they're playing in one now. */
   playing: { singlePlayer: boolean; tableName: string } | null;
 }

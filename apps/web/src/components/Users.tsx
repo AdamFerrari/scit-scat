@@ -3,6 +3,7 @@ import { listUsers, type Role, setRole, type UserListing } from '../api.ts';
 import { TopBar } from './TopBar.tsx';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** The owner's page: everyone who has signed in, and who is an admin. */
 export function Users({ onBack }: { onBack: () => void }) {
@@ -60,6 +61,11 @@ export function Users({ onBack }: { onBack: () => void }) {
                 <span className="users__email">{u.email}</span>
                 <span className="users__seen muted">
                   Last signed in {dateFormat.format(new Date(u.lastLoginAt))}
+                </span>
+                <span className="users__seen muted">
+                  {u.lastGameAt
+                    ? `Last finished a game ${timeFormat.format(new Date(u.lastGameAt))}`
+                    : 'No finished games yet'}
                 </span>
                 {u.playing && (
                   <span className="users__playing">
