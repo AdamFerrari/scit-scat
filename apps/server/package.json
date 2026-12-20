@@ -15,15 +15,15 @@
     "load": "node src/load/load-cli.ts"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.5",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@scit-scat/engine": "workspace:*",
     "@scit-scat/protocol": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fastify": "^5.12.8",
-    "postgres": "^4.2.0",
+    "fastify": "^5.12.10",
+    "postgres": "^4.3.0",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   },
